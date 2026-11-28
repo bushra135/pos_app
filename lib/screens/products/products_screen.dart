@@ -186,6 +186,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
   // One live query per consumer, created once per store. Creating a new stream on
   // every build made each rebuild drop and reload the list (the "jump").
   String? _streamsFor;
+
+  /// The store's products as last shown in the list, used for an instant duplicate
+  /// check when adding a product. Null until the list has loaded.
+  List<QueryDocumentSnapshot<Map<String, dynamic>>>? _loadedProducts;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _listStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _bellStream;
 
@@ -601,20 +605,57 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       newStock: (_) => stock,
                     ).timeout(_requestTimeout);
                   }
-                } else {
-                  await ProductBarcodes.save(productFirestore, productRef, {
-                    ...productData,
-                    'createdAt': FieldValue.serverTimestamp(),
-                  }).timeout(_requestTimeout);
                 }
-                if (_isOwner && cost != null && cost >= 0 && cost != (savedCost ?? -1)) {
-                  await ProductCosts.save(
-                    productFirestore,
-                    productId: productRef.id,
-                    storeCode: storeCode,
-                    cost: cost,
-                  ).timeout(_requestTimeout);
-                  if (mounted) setState(() => _costs = {..._costs, productRef.id: cost});
+                // Cost lives in an owner-only collection and needs the product to exist.
+                Future<void> saveCost() async {
+                  if (_isOwner && cost != null && cost >= 0 && cost != (savedCost ?? -1)) {
+                    await ProductCosts.save(
+                      productFirestore,
+                      productId: productRef.id,
+                      storeCode: storeCode,
+                      cost: cost,
+                    ).timeout(_requestTimeout);
+                    if (mounted) setState(() => _costs = {..._costs, productRef.id: cost});
+                  }
+                }
+
+                final loaded = _loadedProducts;
+                if (!isEdit && loaded != null) {
+                  // Fast add: instant duplicate check against the loaded list, then one
+                  // batched write. The form closes at once; the product shows in the list
+                  // immediately and the server confirms in the background.
+                  if (loaded.any((d) => (d.data()['barcode'] ?? '').toString().trim() == barcode)) {
+                    throw StateError('This barcode already exists');
+                  }
+                  unawaited(
+                    ProductBarcodes.createInOneWrite(productFirestore, productRef, {
+                      ...productData,
+                      'createdAt': FieldValue.serverTimestamp(),
+                    }).then((_) => saveCost()).catchError((Object e) {
+                      debugPrint('Background product save failed: $e');
+                      if (messenger.mounted) {
+                        messenger.showSnackBar(
+                          appSnackBar(
+                            backgroundColor: AppColors.danger,
+                            content: Text(
+                              'Could not save {name}: {reason}'.trArgs({
+                                'name': name,
+                                'reason': _productSaveError(e, 'Saving product').tr,
+                              }),
+                            ),
+                          ),
+                        );
+                      }
+                    }),
+                  );
+                } else {
+                  if (!isEdit) {
+                    await ProductBarcodes.save(productFirestore, productRef, {
+                      ...productData,
+                      'createdAt': FieldValue.serverTimestamp(),
+                    }).timeout(_requestTimeout);
+                  }
+                  await saveCost();
                 }
                 // Share only barcode, name and category so other stores can find this product.
                 // Best effort: it must never delay or fail the store's own save.
@@ -1172,7 +1213,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 const SizedBox(height: 14),
                               ],
                               if (saveError != null) ...[
-                                Text(saveError!, style: const TextStyle(color: AppColors.danger)),
+                                Text(saveError!.tr, style: const TextStyle(color: AppColors.danger)),
                                 const SizedBox(height: 14),
                               ],
                             ],
@@ -2302,6 +2343,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   final docs = waiting || snapshot.hasError
                       ? <QueryDocumentSnapshot<Map<String, dynamic>>>[]
                       : _storeProductDocs(snapshot.data);
+                  // Remembered for the instant duplicate check when adding a product.
+                  if (!waiting && !snapshot.hasError && snapshot.hasData) _loadedProducts = docs;
                   final filteredDocs = docs.where((doc) {
                     final item = doc.data();
                     final name = (item['name'] ?? '').toString().toLowerCase();

@@ -1050,4 +1050,6 @@ const Map<String, String> arabicStrings = {
   "Calculated automatically from today's cash sales.": 'يُحسب تلقائياً من مبيعات اليوم النقدية.',
   'Cash sales today': 'المبيعات النقدية اليوم',
   'Check the drawer (optional)': 'مطابقة الدرج (اختياري)',
+  'Could not save {name}: {reason}': 'تعذّر حفظ {name}: {reason}',
+  'This barcode already exists': 'هذا الباركود موجود مسبقاً',
 };

@@ -51,4 +51,29 @@ abstract final class ProductBarcodes {
       }
     });
   }
+
+  /// Creates a new product and its barcode claim in one batched write (one server
+  /// round trip). The security rules accept the product only with its claim, and
+  /// refuse the claim when another live product already holds the barcode, so
+  /// uniqueness is still enforced atomically on the server. The caller checks the
+  /// barcode against the products it already loaded first (instant, no network).
+  static Future<void> createInOneWrite(
+    FirebaseFirestore db,
+    DocumentReference<Map<String, dynamic>> product,
+    Map<String, dynamic> data,
+  ) {
+    final code = data['storeCode'] as String;
+    final barcode = (data['barcode'] as String).trim();
+    if (barcode.isEmpty || barcode.contains('/')) {
+      return Future.error(StateError('Enter a valid barcode.'));
+    }
+    final batch = db.batch()
+      ..set(claim(db, code, barcode), {
+        'storeCode': code,
+        'barcode': barcode,
+        'productId': product.id,
+      })
+      ..set(product, data);
+    return batch.commit();
+  }
 }
