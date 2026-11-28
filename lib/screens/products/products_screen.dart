@@ -183,8 +183,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
           : FirebaseAuth.instance.currentUser?.uid) ??
       '';
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> _productsStream() {
-    return _firestore.collection('products').where('storeCode', isEqualTo: storeCode).snapshots();
+  // One live query per consumer, created once per store. Creating a new stream on
+  // every build made each rebuild drop and reload the list (the "jump").
+  String? _streamsFor;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _listStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _bellStream;
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _productsStream({bool bell = false}) {
+    if (_streamsFor != storeCode) {
+      _streamsFor = storeCode;
+      _listStream = null;
+      _bellStream = null;
+    }
+    Stream<QuerySnapshot<Map<String, dynamic>>> create() =>
+        _firestore.collection('products').where('storeCode', isEqualTo: storeCode).snapshots();
+    return bell ? (_bellStream ??= create()) : (_listStream ??= create());
   }
 
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _storeProductDocs(
@@ -1737,7 +1750,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _productsStream(),
+      stream: _productsStream(bell: true),
       builder: (context, snapshot) {
         final docs = _storeProductDocs(snapshot.data);
         final lowDocs = _lowStockDocs(docs);
