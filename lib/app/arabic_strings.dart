@@ -1091,5 +1091,6 @@ const Map<String, String> arabicStrings = {
   'Pending': 'قيد الانتظار',
   'Cancel invitation': 'إلغاء الدعوة',
   'Member · working in another store now': 'عضو · يعمل حالياً في متجر آخر',
-  "Your request to join {code} is waiting for the store owner's approval.": 'طلبك للانضمام إلى {code} بانتظار موافقة صاحب المتجر.',
+  "Your request to join {code} is waiting for the store owner's approval.":
+      'طلبك للانضمام إلى {code} بانتظار موافقة صاحب المتجر.',
 };

@@ -181,7 +181,7 @@ class _StoreAccessScreenState extends State<StoreAccessScreen> {
                       borderRadius: BorderRadius.circular(AppSpacing.smallRadius),
                     ),
                     child: Text(
-                      'Your request to join {code} is waiting for the store owner's approval.'
+                      "Your request to join {code} is waiting for the store owner's approval."
                           .trArgs({'code': widget.pendingStore}),
                     ),
                   ),

@@ -222,4 +222,52 @@ void main() {
     expect(p['status'], 'active');
     expect((await membership('B'))!['status'], 'active');
   });
+
+  Future<void> openAccess(WidgetTester tester, {String pendingStore = ''}) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: StoreAccessScreen(
+          uid: nora,
+          email: email,
+          fullName: 'Nora',
+          pendingStore: pendingStore,
+          firestore: db,
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a join request waiting for approval is explained, not a dead end', (tester) async {
+    await service.requestToJoin(nora, 'B');
+    await openAccess(tester, pendingStore: 'B');
+    expect(
+      find.text("Your request to join B is waiting for the store owner's approval."),
+      findsOneWidget,
+    );
+    // Her other store (A) is still listed so she can keep working there meanwhile.
+    expect(find.text("Aisha's"), findsOneWidget);
+    expect(find.text('Join with a store code'), findsOneWidget);
+  });
+
+  testWidgets(
+    'entering the code of a store she already belongs to opens it (no duplicate request)',
+    (tester) async {
+      await service.requestToJoin(nora, 'B'); // she is waiting on store B
+      await openAccess(tester, pendingStore: 'B');
+      await tester.enterText(find.byType(TextField), 'a');
+      await tester.tap(find.text('Send join request'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle();
+      final p = (await profile())!;
+      expect(p['storeCode'], 'A');
+      expect(p['status'], 'active'); // entered through her membership, not a new request
+      expect(
+        (await db.collection('memberships').where('uid', isEqualTo: nora).get()).docs,
+        hasLength(1),
+      );
+    },
+  );
 }

@@ -574,3 +574,29 @@ test('invitations: tied to one store and email; no duplicates, no abuse',async()
   // A removed member's old store data stays private.
   denied(await query('invitations',{storeCode:'B'},'ownerA'));
 });
+test('joining by store code after sign-in: owner approval, no owner rights, no duplicates, store isolation',async()=>{
+  const kai='kai', email='kai@test.invalid';
+  // Account created with no store; joins store B by code later.
+  allowed(await commit([[`users/${kai}`,{uid:kai,fullName:'Kai',email,role:'cashier',storeCode:'',isActive:false,status:'unassigned',$serverTime:['createdAt']}]],kai));
+  denied(await patch(`users/${kai}`,{storeCode:'NOSUCH',isActive:false,status:'pending'},kai));   // invalid code
+  allowed(await patch(`users/${kai}`,{storeCode:'B',isActive:false,status:'pending'},kai));
+  denied(await request('/products/productB',kai));                                               // nothing until approved
+  // A code never grants owner rights or self-chosen permissions.
+  denied(await patch(`users/${kai}`,{role:'owner'},kai));
+  denied(await patch(`users/${kai}`,{storeCode:'B',isActive:true,status:'active'},kai));
+  denied(await commit([[`stores/B`,{storeCode:'B',ownerUid:kai,storeName:'Mine',$mask:true}]],kai));
+  // Only store B's owner approves; store A's owner cannot.
+  denied(await patch(`users/${kai}`,{isActive:true,status:'active'},'ownerA'));
+  denied(await commit([[`memberships/B_${kai}`,{storeCode:'B',storeName:'Demo',uid:kai,email,fullName:'Kai',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:false,$serverTime:['updatedAt']}]],'ownerA'));
+  allowed(await commit([[`users/${kai}`,{isActive:true,status:'active',canAdjustStock:true,$mask:true}],[`memberships/B_${kai}`,{storeCode:'B',storeName:'Demo',uid:kai,email,fullName:'Kai',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:true,$serverTime:['updatedAt']}]],'ownerB'));
+  allowed(await request('/products/productB',kai));
+  denied(await request('/products/productA',kai));
+  denied(await patch(`users/${kai}`,{canEditProducts:true},kai));                                 // cannot raise own permissions
+  // One membership per store and person: the id is fixed, so no duplicate can exist.
+  denied(await commit([[`memberships/B_kai-2`,{storeCode:'B',storeName:'Demo',uid:kai,email,fullName:'Kai',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:false,$serverTime:['updatedAt']}]],'ownerB'));
+  // Kai also asks to join store A; meanwhile store B stays a membership he can return to.
+  allowed(await patch(`users/${kai}`,{storeCode:'A',isActive:false,status:'pending',canAdjustStock:false},kai));
+  denied(await request('/products/productB',kai));
+  allowed(await switchTo(kai,'B',{canAdjustStock:true}));
+  allowed(await request('/products/productB',kai));
+});
