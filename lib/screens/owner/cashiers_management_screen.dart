@@ -8,6 +8,7 @@ import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
 import '../../app/app_language.dart';
 import '../../widgets/adaptive_layout.dart';
+import '../../services/store_memberships.dart';
 
 /// Manages store cashier profiles; account access and on-duty availability are separate.
 class CashiersManagementScreen extends StatefulWidget {
@@ -27,6 +28,40 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  late final StoreMemberships _memberships = StoreMemberships(_firestore);
+
+  /// Shown on invitations and memberships, so invited people see which store it is.
+  String _storeName = '';
+
+  /// Permissions chosen in the invite dialog.
+  bool _inviteEdit = false;
+  bool _inviteStock = false;
+
+  /// Created once: a new stream per build made the list reload on every rebuild.
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _cashiers = _firestore
+      .collection('users')
+      .where('storeCode', isEqualTo: widget.storeCode)
+      .where('role', isEqualTo: 'cashier')
+      .snapshots();
+  late final Stream<List<StoreInvitation>> _invitations = _memberships.storeInvitations(
+    widget.storeCode,
+  );
+  late final Stream<List<StoreMembership>> _members = _memberships.storeMembers(widget.storeCode);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStoreName();
+  }
+
+  Future<void> _loadStoreName() async {
+    try {
+      final doc = await _firestore.collection('stores').doc(widget.storeCode).get();
+      if (mounted) setState(() => _storeName = (doc.data()?['storeName'] ?? '').toString());
+    } catch (e) {
+      debugPrint('Store name not loaded: $e');
+    }
+  }
 
   @override
   void dispose() {
@@ -35,56 +70,69 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
     super.dispose();
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> _cashiersStream() {
-    return _firestore
-        .collection('users')
-        .where('storeCode', isEqualTo: widget.storeCode)
-        .where('role', isEqualTo: 'cashier')
-        .snapshots();
-  }
+  Stream<QuerySnapshot<Map<String, dynamic>>> _cashiersStream() => _cashiers;
 
   /// Saves an invite for a new cashier email; throws if that email is already in the store.
   Future<void> _createCashierInvite() async {
     final name = _nameController.text.trim();
-    final email = _emailController.text.trim().toLowerCase();
+    final email = StoreMemberships.normalizeEmail(_emailController.text);
 
+    // Someone already working here does not need an invitation.
     final existingSnapshot = await _firestore
         .collection('users')
         .where('storeCode', isEqualTo: widget.storeCode)
         .where('role', isEqualTo: 'cashier')
         .get();
-
-    final emailExists = existingSnapshot.docs.any((doc) {
+    final alreadyHere = existingSnapshot.docs.any((doc) {
       final data = doc.data();
-      return (data['email'] ?? '').toString().toLowerCase() == email;
+      return (data['email'] ?? '').toString().toLowerCase() == email &&
+          (data['uid'] ?? '').toString().isNotEmpty &&
+          data['status'] != 'removed';
     });
-
-    if (emailExists) {
+    if (alreadyHere) {
       throw Exception('This cashier already exists');
     }
 
-    // Store invites as separate users documents; an empty uid marks an unregistered account.
-    await _firestore.collection('users').add({
-      'uid': '',
-      'fullName': name,
-      'email': email,
-      'role': 'cashier',
-      'storeCode': widget.storeCode,
-      'isActive': true,
-      'status': 'invited',
-      'createdAt': FieldValue.serverTimestamp(),
-      'createdBy': FirebaseAuth.instance.currentUser?.uid,
-    });
+    // One invitation per store and email. It works whether or not the person already
+    // has a ShopPad account: they accept it after signing in with that email.
+    await _memberships.invite(
+      storeCode: widget.storeCode,
+      storeName: _storeName,
+      email: email,
+      fullName: name,
+      ownerUid: FirebaseAuth.instance.currentUser?.uid ?? '',
+      canEditProducts: _inviteEdit,
+      canAdjustStock: _inviteStock,
+    );
   }
 
   /// The owner decides, per cashier, whether they may change products/prices and stock.
   /// Firestore rules enforce the same flags, so hiding buttons is not the only guard.
-  Future<void> _updatePermission(String docId, String field, bool value) async {
+  Future<void> _updatePermission(
+    String docId,
+    Map<String, dynamic> data,
+    String field,
+    bool value,
+  ) async {
     try {
       await _firestore.collection('users').doc(docId).update({
         field: value,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      // The membership keeps the same permissions for when they return to this store.
+      final uid = (data['uid'] ?? '').toString();
+      if (uid.isNotEmpty) {
+        await _memberships.setMembership(
+          storeCode: widget.storeCode,
+          storeName: _storeName,
+          uid: uid,
+          email: (data['email'] ?? '').toString(),
+          fullName: (data['fullName'] ?? '').toString(),
+          status: data['isActive'] == true ? 'active' : 'disabled',
+          canEditProducts: field == 'canEditProducts' ? value : data['canEditProducts'] == true,
+          canAdjustStock: field == 'canAdjustStock' ? value : data['canAdjustStock'] == true,
+        );
+      }
     } catch (e) {
       debugPrint('Error updating cashier permission: $e');
       if (!mounted) return;
@@ -100,6 +148,7 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
   /// A switch for one cashier permission (edit products, adjust stock), saved immediately.
   Widget _permissionSwitch({
     required String docId,
+    required Map<String, dynamic> data,
     required String field,
     required bool value,
     required IconData icon,
@@ -111,7 +160,7 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
       dense: true,
       value: value,
       activeThumbColor: AppColors.primaryDark,
-      onChanged: (next) => _updatePermission(docId, field, next),
+      onChanged: (next) => _updatePermission(docId, data, field, next),
       secondary: Icon(icon, color: value ? AppColors.primaryDark : AppColors.muted, size: 22),
       title: Text(
         title.tr,
@@ -141,6 +190,20 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
         'status': newStatus,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      // Approving creates (or re-enables) the store membership; disabling also blocks
+      // re-entering this store from another one.
+      if (uid.isNotEmpty) {
+        await _memberships.setMembership(
+          storeCode: widget.storeCode,
+          storeName: _storeName,
+          uid: uid,
+          email: (data['email'] ?? '').toString(),
+          fullName: (data['fullName'] ?? '').toString(),
+          status: isActive ? 'active' : 'disabled',
+          canEditProducts: data['canEditProducts'] == true,
+          canAdjustStock: data['canAdjustStock'] == true,
+        );
+      }
 
       if (!mounted) return;
 
@@ -165,13 +228,16 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
   }
 
   /// Asks for confirmation, then deletes the cashier's record from the store.
-  Future<void> _deleteCashier(String docId, String name) async {
+  Future<void> _deleteCashier(String docId, String name, Map<String, dynamic> data) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text('Delete cashier'.tr),
-          content: Text('Are you sure you want to delete "{name}"?'.trArgs({'name': name})),
+          title: Text('Remove cashier'.tr),
+          content: Text(
+            'Remove "{name}" from your store? Their personal account stays, and you can invite them again later.'
+                .trArgs({'name': name}),
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel'.tr)),
             TextButton(
@@ -186,12 +252,26 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
     if (confirmed != true) return;
 
     try {
-      await _firestore.collection('users').doc(docId).delete();
+      final uid = (data['uid'] ?? '').toString();
+      if (uid.isEmpty) {
+        // An old invite record with no account behind it.
+        await _firestore.collection('users').doc(docId).delete();
+      } else {
+        // Ends the membership in this store only; the person's account is kept.
+        await _memberships.remove(
+          storeCode: widget.storeCode,
+          storeName: _storeName,
+          uid: uid,
+          email: (data['email'] ?? '').toString(),
+          fullName: name,
+          activeHere: true,
+        );
+      }
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(backgroundColor: AppColors.success, content: Text('Cashier deleted'.tr)),
+        appSnackBar(backgroundColor: AppColors.success, content: Text('Cashier removed'.tr)),
       );
     } catch (e) {
       debugPrint('Error deleting cashier: $e');
@@ -211,6 +291,8 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
   Future<void> _showAddCashierDialog() async {
     _nameController.clear();
     _emailController.clear();
+    _inviteEdit = false;
+    _inviteStock = false;
 
     bool isSaving = false;
 
@@ -343,6 +425,23 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
 
                             return null;
                           },
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: _inviteEdit,
+                          onChanged: isSaving ? null : (v) => setDialogState(() => _inviteEdit = v),
+                          title: Text('Change products and prices'.tr),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: _inviteStock,
+                          onChanged: isSaving
+                              ? null
+                              : (v) => setDialogState(() => _inviteStock = v),
+                          title: Text('Adjust stock'.tr),
                         ),
                         const SizedBox(height: 20),
                         Row(
@@ -667,7 +766,7 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
                 icon: const Icon(Icons.more_vert_rounded),
                 onSelected: (value) {
                   if (value == 'delete') {
-                    _deleteCashier(doc.id, name);
+                    _deleteCashier(doc.id, name, data);
                   }
                 },
                 itemBuilder: (context) {
@@ -698,6 +797,7 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
           ),
           _permissionSwitch(
             docId: doc.id,
+            data: data,
             field: 'canEditProducts',
             value: data['canEditProducts'] == true,
             icon: Icons.sell_outlined,
@@ -706,6 +806,7 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
           ),
           _permissionSwitch(
             docId: doc.id,
+            data: data,
             field: 'canAdjustStock',
             value: data['canAdjustStock'] == true,
             icon: Icons.inventory_2_outlined,
@@ -776,6 +877,101 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
     );
   }
 
+  /// Invitations and their status (pending, accepted, rejected, expired), plus members
+  /// of this store who are signed in to another store right now.
+  Widget _buildInvitations(Set<String> hereUids) {
+    return StreamBuilder<List<StoreInvitation>>(
+      stream: _invitations,
+      builder: (context, invSnap) => StreamBuilder<List<StoreMembership>>(
+        stream: _members,
+        builder: (context, memSnap) {
+          final now = DateTime.now();
+          final invitations = invSnap.data ?? const <StoreInvitation>[];
+          final elsewhere = [
+            for (final m in memSnap.data ?? const <StoreMembership>[])
+              if (m.active && !hereUids.contains(m.uid)) m,
+          ];
+          if (invitations.isEmpty && elsewhere.isEmpty) return const SizedBox.shrink();
+          (String, Color) look(String status) => switch (status) {
+            'accepted' => ('Accepted', AppColors.success),
+            'rejected' => ('Rejected', AppColors.danger),
+            'expired' => ('Expired', AppColors.muted),
+            _ => ('Pending', AppColors.warning),
+          };
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.page, 8, AppSpacing.page, 0),
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: ExpansionTile(
+                shape: const Border(),
+                leading: const Icon(Icons.mail_outline_rounded, color: AppColors.primaryDark),
+                title: Text(
+                  'Invitations ({n})'.trArgs({'n': invitations.length}),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                children: [
+                  for (final i in invitations)
+                    ListTile(
+                      dense: true,
+                      title: Text(i.fullName.isEmpty ? i.email : i.fullName),
+                      subtitle: Text(i.email),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            look(i.displayStatus(now)).$1.tr,
+                            style: TextStyle(
+                              color: look(i.displayStatus(now)).$2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (i.status != 'accepted')
+                            IconButton(
+                              tooltip: 'Cancel invitation'.tr,
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () => _firestore
+                                  .collection('invitations')
+                                  .doc(StoreMemberships.invitationId(i.storeCode, i.email))
+                                  .delete()
+                                  .catchError((Object e) => debugPrint('Cancel failed: $e')),
+                            ),
+                        ],
+                      ),
+                    ),
+                  for (final m in elsewhere)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.swap_horiz_rounded, size: 20),
+                      title: Text(m.fullName.isEmpty ? m.email : m.fullName),
+                      subtitle: Text('Member · working in another store now'.tr),
+                      trailing: IconButton(
+                        tooltip: 'Remove cashier'.tr,
+                        icon: const Icon(Icons.person_remove_outlined, size: 20),
+                        onPressed: () => _memberships
+                            .remove(
+                              storeCode: widget.storeCode,
+                              storeName: _storeName,
+                              uid: m.uid,
+                              email: m.email,
+                              fullName: m.fullName,
+                              activeHere: false,
+                            )
+                            .catchError((Object e) => debugPrint('Remove failed: $e')),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -812,15 +1008,27 @@ class _CashiersManagementScreenState extends State<CashiersManagementScreen> {
                       return const Center(child: CircularProgressIndicator());
                     }
 
-                    final docs = _sortedDocs(snapshot.data?.docs ?? []);
+                    // People removed from this store are not employees any more.
+                    final docs = _sortedDocs([
+                      for (final d
+                          in snapshot.data?.docs ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[])
+                        if (d.data()['status'] != 'removed') d,
+                    ]);
+                    final hereUids = {for (final d in docs) (d.data()['uid'] ?? '').toString()};
 
                     if (docs.isEmpty) {
-                      return _buildEmptyState();
+                      return Column(
+                        children: [
+                          _buildInvitations(hereUids),
+                          Expanded(child: _buildEmptyState()),
+                        ],
+                      );
                     }
 
                     return Column(
                       children: [
                         _buildSummary(docs),
+                        _buildInvitations(hereUids),
                         Expanded(
                           child: ListView.separated(
                             padding: const EdgeInsets.fromLTRB(

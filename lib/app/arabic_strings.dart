@@ -1052,4 +1052,44 @@ const Map<String, String> arabicStrings = {
   'Check the drawer (optional)': 'مطابقة الدرج (اختياري)',
   'Could not save {name}: {reason}': 'تعذّر حفظ {name}: {reason}',
   'This barcode already exists': 'هذا الباركود موجود مسبقاً',
+  'Your stores': 'متاجرك',
+  'You are no longer in your previous store': 'لم تعد ضمن متجرك السابق',
+  'You are not in a store yet': 'لست منضماً إلى متجر بعد',
+  "Your account is ready. Join a store by accepting an owner's invitation, or enter a store code.":
+      'حسابك جاهز. انضم إلى متجر بقبول دعوة من صاحب المتجر، أو أدخل رمز المتجر.',
+  'Invitations': 'الدعوات',
+  'Could not load invitations. Check your connection.': 'تعذّر تحميل الدعوات. تحقق من اتصالك.',
+  'No invitations right now.': 'لا توجد دعوات حالياً.',
+  'Accept': 'قبول',
+  'Stores you can work in': 'المتاجر التي يمكنك العمل فيها',
+  'Open': 'فتح',
+  'Send join request': 'إرسال طلب الانضمام',
+  'Could not accept the invitation. It may have expired; ask the owner to invite you again.':
+      'تعذّر قبول الدعوة. ربما انتهت صلاحيتها؛ اطلب من صاحب المتجر دعوتك مجدداً.',
+  'Could not decline the invitation. Try again.': 'تعذّر رفض الدعوة. حاول مرة أخرى.',
+  'Could not open this store. Try again.': 'تعذّر فتح هذا المتجر. حاول مرة أخرى.',
+  'Enter the store code from your store owner.': 'أدخل رمز المتجر من صاحب المتجر.',
+  'Request sent. The store owner needs to approve it.':
+      'تم إرسال الطلب. يحتاج صاحب المتجر إلى الموافقة عليه.',
+  'That store code was not found. Check it with your store owner.':
+      'لم يُعثر على رمز المتجر هذا. تحقق منه مع صاحب المتجر.',
+  'Choose a store': 'اختر متجراً',
+  'Current store': 'المتجر الحالي',
+  'Store code (optional)': 'رمز المتجر (اختياري)',
+  'Optional. Leave it empty and join later when a store owner invites you.':
+      'اختياري. اتركه فارغاً وانضم لاحقاً عندما يدعوك صاحب متجر.',
+  'This email already has a ShopPad account. Sign in instead; you can join a store after signing in.':
+      'لهذا البريد حساب في ShopPad. سجّل الدخول بدلاً من ذلك؛ ويمكنك الانضمام إلى متجر بعد تسجيل الدخول.',
+  'Remove cashier': 'إزالة الكاشير',
+  'Remove "{name}" from your store? Their personal account stays, and you can invite them again later.':
+      'إزالة "{name}" من متجرك؟ يبقى حسابه الشخصي، ويمكنك دعوته مجدداً لاحقاً.',
+  'Cashier removed': 'تمت إزالة الكاشير',
+  'Invitations ({n})': 'الدعوات ({n})',
+  'Accepted': 'مقبولة',
+  'Rejected': 'مرفوضة',
+  'Expired': 'منتهية',
+  'Pending': 'قيد الانتظار',
+  'Cancel invitation': 'إلغاء الدعوة',
+  'Member · working in another store now': 'عضو · يعمل حالياً في متجر آخر',
+  "Your request to join {code} is waiting for the store owner's approval.": 'طلبك للانضمام إلى {code} بانتظار موافقة صاحب المتجر.',
 };

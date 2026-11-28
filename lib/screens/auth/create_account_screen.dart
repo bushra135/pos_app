@@ -163,10 +163,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       return;
     }
 
-    if (!_isOwner && storeCode.isEmpty) {
-      _showMessage('Please enter store code');
-      return;
-    }
+    // The store code is optional for cashiers: without one, the account is created with
+    // no store and joins later through an owner's invitation or a store code.
 
     setState(() {
       _isLoading = true;
@@ -206,7 +204,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         });
         await batch.commit();
       } else {
-        // The cashier profile uses the auth uid and links to the store by code.
+        // The cashier profile uses the auth uid. With a store code it asks to join that
+        // store (the owner approves); without one it has no store yet.
         await _firestore.collection('users').doc(uid).set({
           'uid': uid,
           'fullName': fullName,
@@ -215,7 +214,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           'storeCode': storeCode,
           'storeName': '',
           'isActive': false,
-          'status': 'pending',
+          'status': storeCode.isEmpty ? 'unassigned' : 'pending',
           'createdAt': FieldValue.serverTimestamp(),
         });
       }
@@ -226,7 +225,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       String message = 'Account creation failed';
 
       if (e.code == 'email-already-in-use') {
-        message = 'This email is already in use';
+        // One account per email: an existing person signs in and joins stores from there.
+        message =
+            'This email already has a ShopPad account. Sign in instead; you can join a store after signing in.';
       } else if (e.code == 'invalid-email') {
         message = 'Invalid email address';
       } else if (e.code == 'weak-password') {
@@ -600,7 +601,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             ),
                             const SizedBox(height: 20),
                             _accountField(
-                              label: _isOwner ? 'Store name' : 'Store code',
+                              label: _isOwner ? 'Store name' : 'Store code (optional)',
                               controller: _isOwner ? _storeNameController : _storeCodeController,
                               hint: _isOwner ? 'Enter your store name' : 'Enter store code',
                               icon: _isOwner ? Icons.store_outlined : Icons.numbers,
@@ -609,7 +610,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             Text(
                               (_isOwner
                                       ? "You'll create a new store and receive a store code"
-                                      : 'Ask your store owner for the store code')
+                                      : 'Optional. Leave it empty and join later when a store owner invites you.')
                                   .tr,
                               style: const TextStyle(
                                 fontSize: AppTypography.caption,

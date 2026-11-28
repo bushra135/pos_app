@@ -8,6 +8,7 @@ import '../../app/app_colors.dart';
 import '../cashier/cashier_home_screen.dart';
 import '../owner/owner_home_screen.dart';
 import 'login_screen.dart';
+import 'store_access_screen.dart';
 import 'verify_email_screen.dart';
 import '../../app/app_language.dart';
 import '../../services/profile_edits.dart';
@@ -108,12 +109,40 @@ class AuthWrapper extends StatelessWidget {
                       ),
                     );
                   }
+                  // Signed in but no profile (for example deleted by an older version when
+                  // the person was removed from a store): never bounce back to sign-in
+                  // silently; recreate a store-less profile and explain how to join.
                   if (!userSnapshot.hasData) {
-                    return const LoginScreen();
+                    return StoreAccessScreen(
+                      uid: user.uid,
+                      email: user.email ?? '',
+                      fullName: user.displayName ?? (user.email ?? '').split('@').first,
+                      missingProfile: true,
+                    );
                   }
 
                   final userData = userSnapshot.data!;
                   final String role = (userData['role'] ?? '').toString();
+
+                  // A cashier with no store right now: new without a store code, removed, or
+                  // waiting for an owner to approve a join request. They can still accept
+                  // invitations, open another store they belong to, or join by code.
+                  final status = (userData['status'] ?? '').toString();
+                  if (role == 'cashier' &&
+                      ((userData['storeCode'] ?? '').toString().isEmpty ||
+                          status == 'unassigned' ||
+                          status == 'removed' ||
+                          status == 'pending')) {
+                    return StoreAccessScreen(
+                      uid: user.uid,
+                      email: user.email ?? (userData['email'] ?? '').toString(),
+                      fullName: (userData['fullName'] ?? '').toString(),
+                      removed: status == 'removed',
+                      pendingStore: status == 'pending'
+                          ? (userData['storeCode'] ?? '').toString()
+                          : '',
+                    );
+                  }
 
                   final blocked =
                       userData['isActive'] == false ||
@@ -146,7 +175,14 @@ class AuthWrapper extends StatelessWidget {
                   }
 
                   // Show the workspace immediately without a timed welcome overlay.
-                  return role == 'owner' ? const OwnerHomeScreen() : const CashierHomeScreen();
+                  // A cashier who works in several stores chooses one for this session.
+                  return role == 'owner'
+                      ? const OwnerHomeScreen()
+                      : StorePickerGate(
+                          uid: user.uid,
+                          currentStore: (userData['storeCode'] ?? '').toString(),
+                          child: const CashierHomeScreen(),
+                        );
                 },
               );
             },

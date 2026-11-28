@@ -468,3 +468,109 @@ test('underpriced receipt-only writes and hidden unknown lines are denied', asyn
   denied(await commit([['sales/underprice-attack',receipt('underprice-attack','cashierA',{items:[{productId:'productA',barcode:'123',name:'Pen',price:0.01,quantity:1}],subtotal:0.01,total:0.01})]],'cashierA'));
   denied(await commit([['sales/second-unknown-attack',receipt('second-unknown-attack','cashierA',{items:[{productId:'productA',barcode:'123',name:'Pen',price:2,quantity:1},{productId:'unknown_A_12345678',barcode:'12345678',name:'Unknown',price:0.01,quantity:1}],productIds:['productA','unknown_A_12345678'],subtotal:2.01,total:2.01})]],'cashierA'));
 });
+
+// ---------- Accounts, store memberships and invitations (Nora scenario) ----------
+const inDays=d=>new Date(Date.now()+d*86400000);
+const inviteFor=(store,email,uid,extra={})=>[`invitations/${store}_${email}`,{storeCode:store,storeName:'Demo',email,fullName:'Nora',canEditProducts:false,canAdjustStock:false,status:'pending',invitedBy:uid,expiresAt:inDays(7),$serverTime:['createdAt'],...extra}];
+const acceptAs=(store,uid,email,perms={})=>commit([
+  [`memberships/${store}_${uid}`,{storeCode:store,storeName:'Demo',uid,email,fullName:'Nora',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:false,...perms,$serverTime:['createdAt','updatedAt']}],
+  [`invitations/${store}_${email}`,{status:'accepted',$mask:true,$serverTime:['respondedAt']}],
+],uid);
+const switchTo=(uid,store,perms={})=>patch(`users/${uid}`,{storeCode:store,isActive:true,status:'active',canEditProducts:false,canAdjustStock:false,...perms},uid);
+
+test('Nora: removed from store A keeps her account, joins store B by invitation, loses A',async()=>{
+  const nora='nora', email='nora@test.invalid';
+  // 1. Nora registers with Aisha's (store A) code and is approved.
+  allowed(await commit([[`users/${nora}`,{uid:nora,fullName:'Nora',email,role:'cashier',storeCode:'A',isActive:false,status:'pending',$serverTime:['createdAt']}]],nora));
+  allowed(await patch(`users/${nora}`,{isActive:true,status:'active'},'ownerA'));
+  allowed(await commit([[`memberships/A_${nora}`,{storeCode:'A',storeName:'Demo',uid:nora,email,fullName:'Nora',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:false,$serverTime:['createdAt','updatedAt']}]],'ownerA'));
+  allowed(await request('/products/productA',nora));
+  // An owner may disable a membership; a disabled membership cannot be entered.
+  allowed(await commit([[`memberships/A_${nora}`,{status:'disabled',$mask:true,$serverTime:['updatedAt']}]],'ownerA'));
+  denied(await switchTo(nora,'A'));
+  allowed(await commit([[`memberships/A_${nora}`,{status:'active',$mask:true,$serverTime:['updatedAt']}]],'ownerA'));
+  // 2. Aisha removes Nora: the membership ends; her profile is never deleted.
+  denied(await del(`users/${nora}`,'ownerA'));
+  allowed(await commit([[`memberships/A_${nora}`,{status:'removed',$mask:true,$serverTime:['updatedAt']}],[`users/${nora}`,{isActive:false,status:'removed',$mask:true}]],'ownerA'));
+  // 3. Her account still works (profile readable) but store A data is closed.
+  allowed(await request(`/users/${nora}`,nora));
+  denied(await request('/products/productA',nora));
+  // 4-5. Fahad (store B) invites the same email; Nora accepts.
+  allowed(await commit([inviteFor('B',email,'ownerB')],'ownerB'));
+  allowed(await acceptAs('B',nora,email));
+  // 6-7. She switches to store B and works there.
+  allowed(await switchTo(nora,'B'));
+  allowed(await request('/products/productB',nora));
+  // 8. Store A stays closed to her.
+  denied(await request('/products/productA',nora));
+  denied(await request('/stores/A',nora));
+});
+test('one person, two stores, independent permissions; removal from one leaves the other',async()=>{
+  const nora='nora', email='nora@test.invalid';
+  // Aisha re-invites Nora with product editing allowed; Nora accepts (reactivates A).
+  allowed(await commit([inviteFor('A',email,'ownerA',{canEditProducts:true})],'ownerA'));
+  allowed(await acceptAs('A',nora,email,{canEditProducts:true}));
+  // Her permissions are exactly what each owner set, never her own choice.
+  denied(await switchTo(nora,'A',{canEditProducts:false,canAdjustStock:true}));
+  allowed(await switchTo(nora,'A',{canEditProducts:true}));
+  denied(await switchTo(nora,'B',{canEditProducts:true}));
+  allowed(await switchTo(nora,'B'));
+  // Aisha removes her again: store B is unaffected.
+  allowed(await commit([[`memberships/A_${nora}`,{status:'removed',$mask:true,$serverTime:['updatedAt']}]],'ownerA'));
+  denied(await switchTo(nora,'A',{canEditProducts:true}));
+  allowed(await switchTo(nora,'B'));
+  allowed(await request('/products/productB',nora));
+});
+test('registration with no store code, a valid code, or an invalid code',async()=>{
+  const sam='sam', email='sam@test.invalid';
+  denied(await commit([[`users/${sam}`,{uid:sam,fullName:'Sam',email,role:'cashier',storeCode:'NOPE',isActive:false,status:'pending',$serverTime:['createdAt']}]],sam));
+  allowed(await commit([[`users/${sam}`,{uid:sam,fullName:'Sam',email,role:'cashier',storeCode:'',isActive:false,status:'unassigned',$serverTime:['createdAt']}]],sam));
+  denied(await request('/products/productA',sam));
+  denied(await commit([[`users/${sam}`,{storeCode:'',isActive:true,status:'unassigned',$mask:true}]],sam)); // cannot activate itself
+  denied(await patch(`users/${sam}`,{role:'owner'},sam));
+  // An existing account asks to join with a valid code: pending, no access until approved.
+  denied(await patch(`users/${sam}`,{storeCode:'NOPE',isActive:false,status:'pending'},sam));
+  allowed(await patch(`users/${sam}`,{storeCode:'A',isActive:false,status:'pending'},sam));
+  denied(await request('/products/productA',sam));
+  const lee='lee';
+  allowed(await commit([[`users/${lee}`,{uid:lee,fullName:'Lee',email:'lee@test.invalid',role:'cashier',storeCode:'A',isActive:false,status:'pending',$serverTime:['createdAt']}]],lee));
+});
+test('invitations: tied to one store and email; no duplicates, no abuse',async()=>{
+  const email='zara@test.invalid';
+  // Inviting the same email twice updates one invitation (no duplicate).
+  allowed(await commit([inviteFor('A',email,'ownerA')],'ownerA'));
+  allowed(await commit([inviteFor('A',email,'ownerA',{canAdjustStock:true})],'ownerA'));
+  // Owners manage only their own store; cashiers cannot invite.
+  denied(await commit([inviteFor('A','x@test.invalid','ownerB')],'ownerB'));
+  denied(await commit([inviteFor('A','x@test.invalid','cashierA')],'cashierA'));
+  denied(await request(`/invitations/A_${email}`,'ownerB'));
+  denied(await commit([inviteFor('A','Mixed@Test.invalid','ownerA')],'ownerA'));        // email must be lower case
+  denied(await commit([inviteFor('A','x2@test.invalid','ownerA',{expiresAt:inDays(90)})],'ownerA'));
+  denied(await commit([inviteFor('A','x3@test.invalid','ownerA',{status:'accepted'})],'ownerA'));
+  // Someone else cannot accept or decline it, or read it.
+  allowed(await commit([[`users/eve`,{uid:'eve',fullName:'Eve',email:'eve@test.invalid',role:'cashier',storeCode:'',isActive:false,status:'unassigned',$serverTime:['createdAt']}]],'eve'));
+  denied(await request(`/invitations/A_${email}`,'eve'));
+  denied(await commit([[`memberships/A_eve`,{storeCode:'A',uid:'eve',email,fullName:'Eve',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:true,$serverTime:['createdAt','updatedAt']}],[`invitations/A_${email}`,{status:'accepted',$mask:true,$serverTime:['respondedAt']}]],'eve'));
+  denied(await commit([[`memberships/A_eve`,{storeCode:'A',uid:'eve',email:'eve@test.invalid',fullName:'Eve',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:false,$serverTime:['createdAt','updatedAt']}]],'eve')); // no invitation of her own
+  denied(await patch(`invitations/A_${email}`,{status:'rejected'},'eve'));
+  // The right person cannot change the permissions offered, or skip marking it accepted.
+  const zara='zara';
+  allowed(await commit([[`users/${zara}`,{uid:zara,fullName:'Zara',email,role:'cashier',storeCode:'',isActive:false,status:'unassigned',$serverTime:['createdAt']}]],zara));
+  denied(await acceptAs('A',zara,email,{canAdjustStock:true,canEditProducts:true}));
+  denied(await commit([[`memberships/A_${zara}`,{storeCode:'A',uid:zara,email,fullName:'Zara',role:'cashier',status:'active',canEditProducts:false,canAdjustStock:true,$serverTime:['createdAt','updatedAt']}]],zara));
+  // She may decline; a declined invitation cannot be accepted.
+  allowed(await commit([[`invitations/A_${email}`,{status:'rejected',$mask:true,$serverTime:['respondedAt']}]],zara));
+  denied(await acceptAs('A',zara,email,{canAdjustStock:true}));
+  // An expired invitation cannot be accepted.
+  allowed(await commit([inviteFor('B',email,'ownerB',{expiresAt:new Date(Date.now()-60000)})],'ownerB'));
+  denied(await acceptAs('B',zara,email));
+  // Memberships: only the store's owner changes them; never another owner or the person.
+  denied(await commit([[`memberships/B_nora`,{status:'removed',$mask:true,$serverTime:['updatedAt']}]],'ownerA'));
+  denied(await commit([[`memberships/B_nora`,{canEditProducts:true,$mask:true}]],'nora'));
+  denied(await request('/memberships/B_nora','ownerA'));
+  allowed(await request('/memberships/B_nora','nora'));
+  allowed(await query('memberships',{storeCode:'B'},'ownerB'));
+  denied(await query('memberships',{storeCode:'B'},'ownerA'));
+  // A removed member's old store data stays private.
+  denied(await query('invitations',{storeCode:'B'},'ownerA'));
+});
