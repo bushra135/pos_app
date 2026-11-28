@@ -1,4 +1,6 @@
 import '../support/product_form.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mock_exceptions/mock_exceptions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,21 +16,7 @@ void main() {
   });
 
   Future<FakeFirebaseFirestore> seed(Map<String, dynamic> user, {bool denyUpdates = false}) async {
-    final db = FakeFirebaseFirestore(
-      securityRules: denyUpdates
-          ? """
-      service cloud.firestore {
-        match /databases/{database}/documents {
-          match /{document=**} {
-            allow read: if true;
-            allow write: if request.auth.uid == 'writer';
-          }
-        }
-      }
-    """
-          : null,
-    );
-    if (denyUpdates) db.authObject.add({'uid': 'writer'});
+    final db = FakeFirebaseFirestore();
     await db.collection('users').doc('me').set({'storeCode': 'A', 'isActive': true, ...user});
     await db.collection('products').doc('notebook').set({
       'storeCode': 'A',
@@ -40,7 +28,11 @@ void main() {
       'barcode': '789',
       'image': '',
     });
-    if (denyUpdates) db.authObject.add({'uid': 'viewer'});
+    if (denyUpdates) {
+      whenCalling(Invocation.method(#update, null))
+          .on(db.collection('products').doc('notebook'))
+          .thenThrow(FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'));
+    }
     return db;
   }
 
