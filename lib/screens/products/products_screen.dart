@@ -586,7 +586,28 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   'updatedAt': FieldValue.serverTimestamp(),
                 };
 
-                if (isEdit) {
+                // Same barcode: the claim is unchanged, so one direct update is enough
+                // (the rules allow it). A barcode change keeps the checked, atomic path.
+                final originalBarcode = (product?['barcode'] ?? '').toString().trim();
+                final fastEdit = isEdit && originalBarcode == barcode;
+                void backgroundFailed(Object e) {
+                  debugPrint('Background product save failed: $e');
+                  if (messenger.mounted) {
+                    messenger.showSnackBar(
+                      appSnackBar(
+                        backgroundColor: AppColors.danger,
+                        content: Text(
+                          'Could not save {name}: {reason}'.trArgs({
+                            'name': name,
+                            'reason': _productSaveError(e, 'Saving product').tr,
+                          }),
+                        ),
+                      ),
+                    );
+                  }
+                }
+
+                if (isEdit && !fastEdit) {
                   if (_mayEdit) {
                     await ProductBarcodes.save(
                       productFirestore,
@@ -620,7 +641,29 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 }
 
                 final loaded = _loadedProducts;
-                if (!isEdit && loaded != null) {
+                if (fastEdit) {
+                  // The form closes at once; the list shows the change immediately and the
+                  // server confirms in the background (an error appears if it refuses).
+                  unawaited(() async {
+                    try {
+                      if (_mayEdit) await productRef.update(productData);
+                      if (_mayAdjust && originalStock != null && stock != originalStock) {
+                        await StockMoves.adjust(
+                          productFirestore,
+                          product: productRef,
+                          storeCode: storeCode,
+                          reason: 'count_correction',
+                          byUid: _uid,
+                          byName: _userName,
+                          newStock: (_) => stock,
+                        );
+                      }
+                      await saveCost();
+                    } catch (e) {
+                      backgroundFailed(e);
+                    }
+                  }());
+                } else if (!isEdit && loaded != null) {
                   // Fast add: instant duplicate check against the loaded list, then one
                   // batched write. The form closes at once; the product shows in the list
                   // immediately and the server confirms in the background.
@@ -631,22 +674,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     ProductBarcodes.createInOneWrite(productFirestore, productRef, {
                       ...productData,
                       'createdAt': FieldValue.serverTimestamp(),
-                    }).then((_) => saveCost()).catchError((Object e) {
-                      debugPrint('Background product save failed: $e');
-                      if (messenger.mounted) {
-                        messenger.showSnackBar(
-                          appSnackBar(
-                            backgroundColor: AppColors.danger,
-                            content: Text(
-                              'Could not save {name}: {reason}'.trArgs({
-                                'name': name,
-                                'reason': _productSaveError(e, 'Saving product').tr,
-                              }),
-                            ),
-                          ),
-                        );
-                      }
-                    }),
+                    }).then((_) => saveCost()).catchError(backgroundFailed),
                   );
                 } else {
                   if (!isEdit) {
@@ -1213,7 +1241,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 const SizedBox(height: 14),
                               ],
                               if (saveError != null) ...[
-                                Text(saveError!.tr, style: const TextStyle(color: AppColors.danger)),
+                                Text(
+                                  saveError!.tr,
+                                  style: const TextStyle(color: AppColors.danger),
+                                ),
                                 const SizedBox(height: 14),
                               ],
                             ],
@@ -1432,7 +1463,25 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           errorMessage = null;
                         });
                         try {
-                          await productRef.delete().timeout(_requestTimeout);
+                          // The product leaves the list at once; the server confirms in the
+                          // background and an error appears if it refuses.
+                          final messenger = ScaffoldMessenger.of(context);
+                          unawaited(
+                            productRef.delete().catchError((Object error) {
+                              debugPrint('Background delete failed: $error');
+                              if (messenger.mounted) {
+                                messenger.showSnackBar(
+                                  appSnackBar(
+                                    backgroundColor: AppColors.danger,
+                                    content: Text(
+                                      'Could not delete the product. Check your connection and try again.'
+                                          .tr,
+                                    ),
+                                  ),
+                                );
+                              }
+                            }),
+                          );
                           if (_isOwner) {
                             // Its owner-only cost goes too; a leftover cost is harmless,
                             // so this never blocks the delete.
