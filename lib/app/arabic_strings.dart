@@ -2,6 +2,14 @@
 ///
 /// Keys must match the English source exactly; a missing key falls back to English.
 const Map<String, String> arabicStrings = {
+  'Cart not saved · open Cart to retry': 'لم تُحفظ السلة · افتح السلة لإعادة المحاولة',
+  'Syncing saved sales...': 'جارٍ مزامنة المبيعات المحفوظة...',
+  'Offline · cash sales saved on this device': 'غير متصل · المبيعات النقدية محفوظة على هذا الجهاز',
+  '{count} sale needs attention': 'عملية بيع ({count}) تحتاج إلى مراجعة',
+  '{count} sales need attention': '{count} عمليات بيع تحتاج إلى مراجعة',
+  '{count} sale pending confirmation': 'عملية بيع ({count}) بانتظار التأكيد',
+  '{count} sales pending confirmation': '{count} عمليات بيع بانتظار التأكيد',
+  'Online · sales synchronized': 'متصل · تمت مزامنة المبيعات',
   '   - Offer price: {from} → {to}': '   - سعر العرض: {from} ← {to}',
   '   - {name}: {n} sold (best seller)': '   - {name}: {n} مباع (الأكثر مبيعاً)',
   '   - {name}: {n} sold, {stock} in stock': '   - {name}: {n} مباع، والمخزون {stock}',
@@ -271,6 +279,7 @@ const Map<String, String> arabicStrings = {
   'Edit names, prices and details, and delete products':
       'تعديل الأسماء والأسعار والتفاصيل، وحذف المنتجات',
   'Edit product': 'تعديل المنتج',
+  'View product': 'عرض المنتج',
   'Edit profile': 'تعديل الملف الشخصي',
   'Email': 'البريد الإلكتروني',
   'Email address': 'البريد الإلكتروني',

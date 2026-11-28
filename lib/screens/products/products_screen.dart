@@ -518,7 +518,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
             }
 
             Future<void> saveProduct() async {
-              if (isSavingProduct || isChoosingImage || isLookingUp) return;
+              if (isSavingProduct || isChoosingImage || isLookingUp || (!_mayEdit && !_mayAdjust)) {
+                return;
+              }
               final String name = nameController.text.trim();
               final String category = categoryController.text.trim().isEmpty
                   ? 'Other'
@@ -590,22 +592,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 // (the rules allow it). A barcode change keeps the checked, atomic path.
                 final originalBarcode = (product?['barcode'] ?? '').toString().trim();
                 final fastEdit = isEdit && originalBarcode == barcode;
-                void backgroundFailed(Object e) {
-                  debugPrint('Background product save failed: $e');
-                  if (messenger.mounted) {
-                    messenger.showSnackBar(
-                      appSnackBar(
-                        backgroundColor: AppColors.danger,
-                        content: Text(
-                          'Could not save {name}: {reason}'.trArgs({
-                            'name': name,
-                            'reason': _productSaveError(e, 'Saving product').tr,
-                          }),
-                        ),
-                      ),
-                    );
-                  }
-                }
 
                 if (isEdit && !fastEdit) {
                   if (_mayEdit) {
@@ -642,40 +628,30 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
                 final loaded = _loadedProducts;
                 if (fastEdit) {
-                  // The form closes at once; the list shows the change immediately and the
-                  // server confirms in the background (an error appears if it refuses).
-                  unawaited(() async {
-                    try {
-                      if (_mayEdit) await productRef.update(productData);
-                      if (_mayAdjust && originalStock != null && stock != originalStock) {
-                        await StockMoves.adjust(
-                          productFirestore,
-                          product: productRef,
-                          storeCode: storeCode,
-                          reason: 'count_correction',
-                          byUid: _uid,
-                          byName: _userName,
-                          newStock: (_) => stock,
-                        );
-                      }
-                      await saveCost();
-                    } catch (e) {
-                      backgroundFailed(e);
-                    }
-                  }());
+                  // Confirm persistence before closing the form or reporting success.
+                  if (_mayEdit) await productRef.update(productData).timeout(_requestTimeout);
+                  if (_mayAdjust && originalStock != null && stock != originalStock) {
+                    await StockMoves.adjust(
+                      productFirestore,
+                      product: productRef,
+                      storeCode: storeCode,
+                      reason: 'count_correction',
+                      byUid: _uid,
+                      byName: _userName,
+                      newStock: (_) => stock,
+                    ).timeout(_requestTimeout);
+                  }
+                  await saveCost();
                 } else if (!isEdit && loaded != null) {
-                  // Fast add: instant duplicate check against the loaded list, then one
-                  // batched write. The form closes at once; the product shows in the list
-                  // immediately and the server confirms in the background.
+                  // Keep the loaded-list duplicate check, then await the atomic write.
                   if (loaded.any((d) => (d.data()['barcode'] ?? '').toString().trim() == barcode)) {
                     throw StateError('This barcode already exists');
                   }
-                  unawaited(
-                    ProductBarcodes.createInOneWrite(productFirestore, productRef, {
-                      ...productData,
-                      'createdAt': FieldValue.serverTimestamp(),
-                    }).then((_) => saveCost()).catchError(backgroundFailed),
-                  );
+                  await ProductBarcodes.createInOneWrite(productFirestore, productRef, {
+                    ...productData,
+                    'createdAt': FieldValue.serverTimestamp(),
+                  }).timeout(_requestTimeout);
+                  await saveCost();
                 } else {
                   if (!isEdit) {
                     await ProductBarcodes.save(productFirestore, productRef, {
@@ -749,7 +725,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: isBusy ? null : saveProduct,
+                    onPressed: isBusy || (!_mayEdit && !_mayAdjust) ? null : saveProduct,
                     style: ElevatedButton.styleFrom(
                       elevation: 2,
                       padding: const EdgeInsets.symmetric(vertical: 15),
@@ -809,7 +785,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      (isEdit ? 'Edit product' : 'Add product').tr,
+                                      (isEdit
+                                              ? (_mayEdit || _mayAdjust
+                                                    ? 'Edit product'
+                                                    : 'View product')
+                                              : 'Add product')
+                                          .tr,
                                       style: const TextStyle(
                                         fontSize: AppTypography.title,
                                         fontWeight: FontWeight.w800,
@@ -1199,7 +1180,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: OutlinedButton.icon(
-                                        onPressed: isBusy
+                                        onPressed: isBusy || !_mayEdit
                                             ? null
                                             : () {
                                                 setDialogState(() {
@@ -1406,18 +1387,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        enabled: enabled,
-        controller: controller,
-        keyboardType: keyboardType,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          hintText: hint.tr,
-          filled: true,
-          fillColor: AppColors.background,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-            borderSide: BorderSide.none,
+      child: Semantics(
+        label: hint.tr,
+        child: TextField(
+          enabled: enabled,
+          controller: controller,
+          keyboardType: keyboardType,
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            hintText: hint.tr,
+            filled: true,
+            fillColor: AppColors.background,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
+              borderSide: BorderSide.none,
+            ),
           ),
         ),
       ),
@@ -1978,7 +1962,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.edit_outlined, color: AppColors.primaryDark),
-              title: Text('Edit product'.tr),
+              title: Text((_mayEdit || _mayAdjust ? 'Edit product' : 'View product').tr),
               onTap: () => Navigator.pop(sheetContext, 'edit'),
             ),
             if (_mayAdjust)
@@ -2047,7 +2031,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return Semantics(
       button: true,
       child: Tooltip(
-        message: 'Edit product'.tr,
+        message: (_mayEdit || _mayAdjust ? 'Edit product' : 'View product').tr,
         child: Material(
           color: AppColors.surface,
           borderRadius: radius,
@@ -2186,7 +2170,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return Semantics(
       button: true,
       child: Tooltip(
-        message: 'Edit product'.tr,
+        message: (_mayEdit || _mayAdjust ? 'Edit product' : 'View product').tr,
         child: InkWell(
           onTap: () => _showProductDialog(docId: doc.id, product: item),
           onLongPress: () => _showProductActions(doc),

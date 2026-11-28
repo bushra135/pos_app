@@ -15,6 +15,7 @@ import '../../widgets/motion.dart';
 import '../../widgets/sale_sync_panel.dart';
 import '../../utils/cart_manager.dart';
 import '../backup/backup_screen.dart';
+import '../auth/store_access_screen.dart';
 import '../../app/app_language.dart';
 import '../../widgets/adaptive_layout.dart';
 import '../../services/profile_edits.dart';
@@ -815,6 +816,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         trailing: const Icon(Icons.swap_horiz),
                         onTap: widget.onSwitchMode,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (!isOwner && _userId != null) ...[
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.storefront_outlined),
+                        title: Text('Your stores'.tr),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (routeContext) => StoreAccessScreen(
+                              uid: _userId!,
+                              email: email,
+                              fullName: name,
+                              hasCurrentStore: true,
+                              firestore: _firestore,
+                              onStoreEntered: () => Navigator.of(routeContext).pop(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),

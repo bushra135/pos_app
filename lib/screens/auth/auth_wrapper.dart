@@ -19,11 +19,18 @@ class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 
   Stream<Map<String, dynamic>?> _profile(String uid) {
-    return FirebaseFirestore.instance.collection('users').doc(uid).snapshots().map((snapshot) {
-      final data = snapshot.data();
-      if (data != null) unawaited(_syncConfirmedEmail(uid, data));
-      return data;
-    });
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .snapshots(includeMetadataChanges: true)
+        // A local store switch is visible before its write is authorized. Wait for
+        // server acknowledgement before loading the destination store's data.
+        .where((snapshot) => !snapshot.metadata.hasPendingWrites)
+        .map((snapshot) {
+          final data = snapshot.data();
+          if (data != null) unawaited(_syncConfirmedEmail(uid, data));
+          return data;
+        });
   }
 
   /// After the user opens the email-change link, the signed-in email differs from the
@@ -181,7 +188,9 @@ class AuthWrapper extends StatelessWidget {
                       : StorePickerGate(
                           uid: user.uid,
                           currentStore: (userData['storeCode'] ?? '').toString(),
-                          child: const CashierHomeScreen(),
+                          child: CashierHomeScreen(
+                            key: ValueKey((user.uid, userData['storeCode'])),
+                          ),
                         );
                 },
               );

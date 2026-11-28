@@ -38,6 +38,7 @@ void main() {
     await tester.pumpWidget(profile(true));
     await tester.pumpAndSettle();
     expect(find.text('A@example.invalid'), findsOneWidget);
+    expect(find.text('Your stores'), findsOneWidget);
     await tester.pumpWidget(profile(false));
     await tester.pumpAndSettle();
     final gate = Completer<void>();

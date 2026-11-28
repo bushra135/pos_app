@@ -13,6 +13,47 @@ import 'package:pos_app/screens/products/products_screen.dart';
 import 'package:pos_app/services/barcode_catalog_service.dart';
 
 void main() {
+  testWidgets('view-only cashier cannot save or remove a product image', (tester) async {
+    final db = FakeFirebaseFirestore();
+    await db.collection('users').doc('viewer').set({
+      'storeCode': 'A',
+      'role': 'cashier',
+      'isActive': true,
+      'canEditProducts': false,
+      'canAdjustStock': false,
+    });
+    final image =
+        'data:image/png;base64,${base64Encode((await rootBundle.load('assets/logo.png')).buffer.asUint8List())}';
+    final original = {
+      'storeCode': 'A',
+      'name': 'Pen',
+      'barcode': '12345670',
+      'price': 2,
+      'stock': 3,
+      'image': image,
+    };
+    await db.collection('products').doc('pen').set(original);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ProductsScreen(firestore: db, currentUserId: () => 'viewer'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('View product'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Save')).onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Remove')).onPressed,
+      isNull,
+    );
+    expect((await db.collection('products').doc('pen').get()).data(), original);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('cashier edits product when another store uses the same barcode', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 1400);

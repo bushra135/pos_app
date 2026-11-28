@@ -31,16 +31,20 @@ class SaleSyncPanel extends StatelessWidget {
             ? AppColors.danger
             : AppColors.primaryDark;
         final status = draftError != null
-            ? 'Cart not saved · open Cart to retry'
+            ? 'Cart not saved · open Cart to retry'.tr
             : sync.syncing
-            ? 'Syncing saved sales...'
+            ? 'Syncing saved sales...'.tr
             : !sync.online
-            ? 'Offline · cash sales saved on this device'
+            ? 'Offline · cash sales saved on this device'.tr
             : conflicts > 0
-            ? '$conflicts ${conflicts == 1 ? 'sale needs' : 'sales need'} attention'
+            ? (conflicts == 1 ? '{count} sale needs attention' : '{count} sales need attention')
+                  .trArgs({'count': '$conflicts'})
             : count > 0
-            ? '$count ${count == 1 ? 'sale pending' : 'sales pending'} confirmation'
-            : 'Online · sales synchronized';
+            ? (count == 1
+                      ? '{count} sale pending confirmation'
+                      : '{count} sales pending confirmation')
+                  .trArgs({'count': '$count'})
+            : 'Online · sales synchronized'.tr;
 
         // Keep normal navigation quiet; Profile always exposes sync details.
         if (inProfile) {
@@ -94,7 +98,7 @@ class SaleSyncPanel extends StatelessWidget {
                             /* The visible error remains available for retry. */
                           }
                         },
-                  child: Text(draftError == null ? 'Details' : 'Retry'),
+                  child: Text((draftError == null ? 'Details' : 'Retry').tr),
                 ),
               ],
             ),

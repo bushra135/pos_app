@@ -13,8 +13,22 @@ void main() {
     await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
   });
 
-  Future<FakeFirebaseFirestore> seed(Map<String, dynamic> user) async {
-    final db = FakeFirebaseFirestore();
+  Future<FakeFirebaseFirestore> seed(Map<String, dynamic> user, {bool denyUpdates = false}) async {
+    final db = FakeFirebaseFirestore(
+      securityRules: denyUpdates
+          ? """
+      service cloud.firestore {
+        match /databases/{database}/documents {
+          match /{document=**} {
+            allow read: if true;
+            allow write: if request.auth.uid == 'writer';
+          }
+        }
+      }
+    """
+          : null,
+    );
+    if (denyUpdates) db.authObject.add({'uid': 'writer'});
     await db.collection('users').doc('me').set({'storeCode': 'A', 'isActive': true, ...user});
     await db.collection('products').doc('notebook').set({
       'storeCode': 'A',
@@ -26,6 +40,7 @@ void main() {
       'barcode': '789',
       'image': '',
     });
+    if (denyUpdates) db.authObject.add({'uid': 'viewer'});
     return db;
   }
 
@@ -57,6 +72,20 @@ void main() {
     final price = tester.widget<TextField>(find.widgetWithText(TextField, 'Price'));
     expect(price.enabled, isFalse);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a rejected product save stays open and never reports success', (tester) async {
+    final db = await seed({'role': 'cashier', 'canEditProducts': true}, denyUpdates: true);
+    await open(tester, db);
+    await tester.tap(find.text('Notebook'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Price'), '2.5');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.text('Product updated successfully'), findsNothing);
+    expect(find.textContaining('You do not have permission'), findsOneWidget);
+    expect((await db.collection('products').doc('notebook').get()).data()!['price'], 1.75);
   });
 
   testWidgets('a cashier allowed to adjust stock restocks, and the move is recorded', (

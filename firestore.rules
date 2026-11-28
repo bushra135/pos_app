@@ -16,11 +16,18 @@ service cloud.firestore {
     function member(code) {
       return enabled() && profile().storeCode == code
         && ((profile().role == 'owner' && owner(code))
-          || (profile().role == 'cashier' && profile().get('isActive', false) == true));
+          || (profile().role == 'cashier' && profile().get('isActive', false) == true
+            && (!exists(/databases/$(database)/documents/memberships/$(code + '_' + request.auth.uid))
+              || activeMembership(code, request.auth.uid))));
     }
     function activeAccount() { return enabled() && member(profile().storeCode); }
-    // Permissions the owner grants per cashier; a missing flag means "not allowed".
-    function granted(flag) { return profile().get(flag, false) == true; }
+    // Membership status and permissions remain authoritative after an owner revokes them.
+    // Legacy employees without a membership keep their existing profile-based access.
+    function granted(flag) {
+      return exists(/databases/$(database)/documents/memberships/$(profile().storeCode + '_' + request.auth.uid))
+        ? membership(profile().storeCode, request.auth.uid).get(flag, false) == true
+        : profile().get(flag, false) == true;
+    }
     // A person's membership in one store, controlled by that store's owner.
     function membership(code, uid) {
       return get(/databases/$(database)/documents/memberships/$(code + '_' + uid)).data;

@@ -187,6 +187,7 @@ void main() {
   });
 
   testWidgets('a signed-in account with no profile sees how to join, then accepts', (tester) async {
+    var entered = false;
     await db.doc('users/$nora').delete();
     await service.invite(
       storeCode: 'B',
@@ -203,6 +204,7 @@ void main() {
           email: email,
           fullName: 'Nora',
           missingProfile: true,
+          onStoreEntered: () => entered = true,
           firestore: db,
         ),
       ),
@@ -221,6 +223,7 @@ void main() {
     expect(p['storeCode'], 'B');
     expect(p['status'], 'active');
     expect((await membership('B'))!['status'], 'active');
+    expect(entered, isTrue);
   });
 
   Future<void> openAccess(WidgetTester tester, {String pendingStore = ''}) async {

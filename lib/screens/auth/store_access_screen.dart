@@ -24,6 +24,8 @@ class StoreAccessScreen extends StatefulWidget {
     this.missingProfile = false,
     this.pendingStore = '',
     this.firestore,
+    this.onStoreEntered,
+    this.hasCurrentStore = false,
   });
 
   final String uid;
@@ -35,6 +37,8 @@ class StoreAccessScreen extends StatefulWidget {
   /// Store code of a join request waiting for the owner's approval; empty when none.
   final String pendingStore;
   final FirebaseFirestore? firestore;
+  final VoidCallback? onStoreEntered;
+  final bool hasCurrentStore;
 
   @override
   State<StoreAccessScreen> createState() => _StoreAccessScreenState();
@@ -103,13 +107,16 @@ class _StoreAccessScreenState extends State<StoreAccessScreen> {
         canAdjustStock: invitation.canAdjustStock,
       ),
     );
+    widget.onStoreEntered?.call();
   }, 'Could not accept the invitation. It may have expired; ask the owner to invite you again.');
 
   Future<void> _decline(StoreInvitation invitation) =>
       _run(() => _service.decline(invitation), 'Could not decline the invitation. Try again.');
 
-  Future<void> _enter(StoreMembership store) =>
-      _run(() => _service.enter(widget.uid, store), 'Could not open this store. Try again.');
+  Future<void> _enter(StoreMembership store) => _run(() async {
+    await _service.enter(widget.uid, store);
+    widget.onStoreEntered?.call();
+  }, 'Could not open this store. Try again.');
 
   Future<void> _join() async {
     final code = _code.text.trim().toUpperCase();
@@ -124,6 +131,7 @@ class _StoreAccessScreenState extends State<StoreAccessScreen> {
       )).where((m) => m.storeCode == code).firstOrNull;
       if (member != null) {
         await _service.enter(widget.uid, member);
+        widget.onStoreEntered?.call();
         return;
       }
       await _service.requestToJoin(widget.uid, code);
@@ -159,6 +167,8 @@ class _StoreAccessScreenState extends State<StoreAccessScreen> {
                 Text(
                   (widget.removed
                           ? 'You are no longer in your previous store'
+                          : widget.hasCurrentStore
+                          ? 'Your stores'
                           : 'You are not in a store yet')
                       .tr,
                   style: const TextStyle(
