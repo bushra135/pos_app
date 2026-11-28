@@ -41,9 +41,10 @@ class _CheckoutReceiptScreenState extends State<CheckoutReceiptScreen> {
       : FirebaseAuth.instance.currentUser?.uid;
   String selectedPaymentMethod = 'Cash';
 
-  /// Discount the cashier entered: a percent of the subtotal or a fixed BD amount.
-  double _discountValue = 0;
-  bool _discountIsPercent = true;
+  /// Manual discounts were removed from checkout; only automatic bundle offers apply.
+  /// Kept at zero so the existing totals and VAT calculation stay unchanged.
+  final double _discountValue = 0;
+  final bool _discountIsPercent = true;
 
   double get _subtotal => Money.round(CartManager.total);
 
@@ -107,37 +108,9 @@ class _CheckoutReceiptScreenState extends State<CheckoutReceiptScreen> {
   /// Taken once per checkout, so a retry never skips a number.
   String? _invoiceNumber;
 
-  Future<void> _editBuyer() async {
-    final result = await showDialog<({String name, String address, String vatNumber})>(
-      context: context,
-      builder: (_) => _BuyerDialog(initial: _buyer, total: _total),
-    );
-    if (result == null || !mounted) return;
-    setState(() => _buyer = result.name.isEmpty ? null : result);
-  }
-
-  /// Opens the discount dialog (percent or fixed amount) and applies the result.
-  Future<void> _editDiscount() async {
-    final result = await showDialog<({double value, bool percent})>(
-      context: context,
-      builder: (_) => _DiscountDialog(
-        subtotal: _subtotal,
-        initialValue: _discountValue,
-        initialPercent: _discountIsPercent,
-      ),
-    );
-    if (result == null || !mounted) return;
-    setState(() {
-      _discountValue = result.value;
-      _discountIsPercent = result.percent;
-    });
-  }
-
   String storeName = '';
   String cashierName = '';
 
-  /// Discounts and full tax invoices are owner decisions; cashiers do not see them.
-  bool _isOwner = false;
   String benefitNumber = '';
   String benefitQrBase64 = '';
   String storeCode = '';
@@ -217,7 +190,6 @@ class _CheckoutReceiptScreenState extends State<CheckoutReceiptScreen> {
       final contextData = await sync.loadContext(uid);
       final userData = Map<String, dynamic>.from(contextData['profile'] as Map);
       final String fullName = (userData['fullName'] ?? '').toString();
-      final isOwner = (userData['role'] ?? '').toString().toLowerCase() == 'owner';
       final String firstName = fullName.split(' ').first;
       final String fetchedStoreCode = (userData['storeCode'] ?? '').toString().trim();
 
@@ -238,7 +210,6 @@ class _CheckoutReceiptScreenState extends State<CheckoutReceiptScreen> {
 
       setState(() {
         cashierName = firstName;
-        _isOwner = isOwner;
         storeName = fetchedStoreName;
         storeCode = fetchedStoreCode;
         benefitNumber = fetchedBenefitNumber;
@@ -780,51 +751,6 @@ class _CheckoutReceiptScreenState extends State<CheckoutReceiptScreen> {
                                       ),
                                     ],
                                   ),
-                                  if (_isOwner) ...[
-                                    const SizedBox(height: 14),
-                                    OutlinedButton.icon(
-                                      onPressed: isSavingSale ? null : _editDiscount,
-                                      icon: Icon(
-                                        _manualDiscountAmount > 0
-                                            ? Icons.edit_outlined
-                                            : Icons.local_offer_outlined,
-                                        size: 18,
-                                      ),
-                                      label: Text(
-                                        _manualDiscountAmount > 0
-                                            ? (_discountIsPercent
-                                                  ? 'Discount {value}% · Edit'.trArgs({
-                                                      'value': _discountValue.toStringAsFixed(
-                                                        _discountValue % 1 == 0 ? 0 : 1,
-                                                      ),
-                                                    })
-                                                  : 'Discount BD {amount} · Edit'.trArgs({
-                                                      'amount': _manualDiscountAmount
-                                                          .toStringAsFixed(3),
-                                                    }))
-                                            : 'Add discount'.tr,
-                                      ),
-                                    ),
-                                  ],
-                                  if (_isOwner && _storeVat.issuesTaxInvoices) ...[
-                                    const SizedBox(height: 10),
-                                    OutlinedButton.icon(
-                                      onPressed: isSavingSale ? null : _editBuyer,
-                                      icon: Icon(
-                                        _buyer == null
-                                            ? Icons.receipt_long_outlined
-                                            : Icons.edit_outlined,
-                                        size: 18,
-                                      ),
-                                      label: Text(
-                                        _buyer == null
-                                            ? 'Full tax invoice for the customer'.tr
-                                            : 'Tax invoice: {name} · Edit'.trArgs({
-                                                'name': _buyer!.name,
-                                              }),
-                                      ),
-                                    ),
-                                  ],
                                   if (selectedPaymentMethod == 'Cash') ...[
                                     const SizedBox(height: 14),
                                     _buildCashPanel(),
@@ -1153,203 +1079,6 @@ class _CheckoutReceiptScreenState extends State<CheckoutReceiptScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Lets the cashier enter a discount as a percent or a BD amount, or remove it.
-class _DiscountDialog extends StatefulWidget {
-  const _DiscountDialog({
-    required this.subtotal,
-    required this.initialValue,
-    required this.initialPercent,
-  });
-
-  final double subtotal;
-  final double initialValue;
-  final bool initialPercent;
-
-  @override
-  State<_DiscountDialog> createState() => _DiscountDialogState();
-}
-
-/// Discount entry as a percent or a fixed amount, never more than the subtotal.
-class _DiscountDialogState extends State<_DiscountDialog> {
-  late bool _percent = widget.initialPercent;
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialValue > 0 ? _trim(widget.initialValue) : '',
-  );
-
-  static String _trim(double value) => value % 1 == 0 ? value.toStringAsFixed(0) : value.toString();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  double get _value => double.tryParse(_controller.text.trim()) ?? 0;
-
-  String? get _error {
-    if (_controller.text.trim().isEmpty) return null;
-    final value = _value;
-    if (value <= 0) return 'Enter a value above 0.'.tr;
-    if (_percent && value > 100) return 'A percent discount cannot exceed 100%.'.tr;
-    if (!_percent && value > widget.subtotal) {
-      return 'Cannot exceed the subtotal of BD {amount}.'.trArgs({
-        'amount': widget.subtotal.toStringAsFixed(3),
-      });
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final value = _value;
-    final valid = value > 0 && _error == null;
-    final amount = valid ? (_percent ? widget.subtotal * value / 100 : value) : 0.0;
-    return AlertDialog(
-      title: Text('Discount'.tr),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SegmentedButton<bool>(
-              segments: [
-                const ButtonSegment(value: true, label: Text('%')),
-                ButtonSegment(value: false, label: Text(Money.symbol)),
-              ],
-              selected: {_percent},
-              showSelectedIcon: false,
-              onSelectionChanged: (selection) => setState(() => _percent = selection.first),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: _percent ? 'Discount percent'.tr : 'Discount amount (BD)'.tr,
-                suffixText: _percent ? '%' : Money.symbol,
-                errorText: _error,
-              ),
-            ),
-            if (valid) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Customer pays BD {amount}'.trArgs({
-                  'amount': (widget.subtotal - amount).toStringAsFixed(3),
-                }),
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryDark),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        if (widget.initialValue > 0)
-          TextButton(
-            onPressed: () => Navigator.pop(context, (value: 0.0, percent: _percent)),
-            child: Text('Remove'.tr, style: TextStyle(color: AppColors.danger)),
-          ),
-        TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel'.tr)),
-        FilledButton(
-          onPressed: valid ? () => Navigator.pop(context, (value: value, percent: _percent)) : null,
-          child: Text('Apply'.tr),
-        ),
-      ],
-    );
-  }
-}
-
-/// Customer details for a full tax invoice (NBR): name and address, plus the
-/// customer's VAT account number when they are VAT-registered.
-class _BuyerDialog extends StatefulWidget {
-  const _BuyerDialog({required this.initial, required this.total});
-
-  final ({String name, String address, String vatNumber})? initial;
-  final double total;
-
-  @override
-  State<_BuyerDialog> createState() => _BuyerDialogState();
-}
-
-/// Buyer name, address and VAT number for a full tax invoice.
-class _BuyerDialogState extends State<_BuyerDialog> {
-  final _form = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.initial?.name ?? '');
-  late final _address = TextEditingController(text: widget.initial?.address ?? '');
-  late final _vat = TextEditingController(text: widget.initial?.vatNumber ?? '');
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _address.dispose();
-    _vat.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (!_form.currentState!.validate()) return;
-    Navigator.pop(context, (
-      name: _name.text.trim(),
-      address: _address.text.trim(),
-      vatNumber: VatChecks.digits(_vat.text),
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Full tax invoice'.tr),
-      content: Form(
-        key: _form,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                (widget.total > InvoiceKind.simplifiedLimit
-                        ? 'Above BD 500 a VAT-registered customer needs a full tax invoice.'
-                        : 'For customers who ask for a tax invoice with their details.')
-                    .tr,
-                style: const TextStyle(color: AppColors.muted, fontSize: AppTypography.caption),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _name,
-                decoration: InputDecoration(labelText: 'Customer name'.tr),
-                validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the customer name'.tr : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _address,
-                decoration: InputDecoration(labelText: 'Customer address'.tr),
-                validator: (v) => VatChecks.address(v ?? '', required: true)?.tr,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _vat,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: 'Customer VAT number (if registered)'.tr),
-                validator: (v) => VatChecks.vatNumber(v ?? '', required: false)?.tr,
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        if (widget.initial != null)
-          TextButton(
-            onPressed: () => Navigator.pop(context, (name: '', address: '', vatNumber: '')),
-            child: Text('Remove'.tr),
-          ),
-        TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel'.tr)),
-        FilledButton(onPressed: _save, child: Text('Save'.tr)),
-      ],
     );
   }
 }

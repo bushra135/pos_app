@@ -9,6 +9,7 @@ import 'package:pos_app/services/local_pos_store.dart';
 import 'package:pos_app/services/sale_gateway.dart';
 import 'package:pos_app/services/sale_sync_service.dart';
 import 'package:pos_app/utils/cart_manager.dart';
+import 'package:pos_app/utils/vat_invoice.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -110,31 +111,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the owner can still add a discount and a full tax invoice', (tester) async {
-    await open(tester, {
+  testWidgets('the owner does not get manual discounts or full tax invoices either', (
+    tester,
+  ) async {
+    final (gateway, _) = await open(tester, {
       'vatRegistered': true,
       'vatNumber': '123456789012345',
       'storeAddress': 'Seef Mall, Shop 12, Manama, Kingdom of Bahrain',
     }, role: 'owner');
-    expect(find.text('Add discount'), findsOneWidget);
-    expect(find.text('Full tax invoice for the customer'), findsOneWidget);
-
-    // A 20% discount lowers the amount paid and the VAT inside it (moved from discount_vat_test).
-    await tester.tap(find.text('Add discount'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)),
-      '20',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Customer pays BD 0.800'), findsOneWidget);
-    await tester.tap(find.text('Apply'));
-    await tester.pumpAndSettle();
-    expect(find.text('− BD 0.200'), findsOneWidget);
-    expect(find.text('BD 0.073'), findsOneWidget); // VAT inside BD 0.800
-    expect(find.text('Discount 20% · Edit'), findsOneWidget);
-
-    // Finish the sale so the cart and local store close cleanly, like the other tests.
+    // Both options were removed from checkout for everyone, the owner included.
+    expect(find.text('Add discount'), findsNothing);
+    expect(find.text('Full tax invoice for the customer'), findsNothing);
     await pay(tester);
+
+    final sale = gateway.sales.single;
+    expect(sale.discount, 0);
+    expect(sale.invoiceKind, InvoiceKind.simplified);
+    expect(sale.buyerName, isEmpty);
   });
 }

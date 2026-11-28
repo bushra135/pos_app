@@ -109,33 +109,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a full tax invoice records the customer details', (tester) async {
+  // The full tax invoice option was removed from checkout: every VAT sale is a
+  // simplified tax invoice and never carries customer details.
+  testWidgets('VAT sales are simplified tax invoices without customer details', (tester) async {
     final (gateway, _) = await open(tester, {
       'vatRegistered': true,
       'vatNumber': '123456789012345',
       'storeAddress': 'Seef Mall, Shop 12, Manama, Kingdom of Bahrain',
     });
-    await tester.tap(find.text('Full tax invoice for the customer'));
-    await tester.pumpAndSettle();
-    final fields = find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.byType(TextFormField),
-    );
-    await tester.enterText(fields.at(0), 'Gulf Trading W.L.L.');
-    await tester.enterText(fields.at(1), 'Bldg 5, Road 12, Riffa, Bahrain');
-    await tester.enterText(fields.at(2), '987654321098765');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tax invoice: Gulf Trading W.L.L. · Edit'), findsOneWidget);
+    expect(find.text('Full tax invoice for the customer'), findsNothing);
     await pay(tester);
 
     final sale = gateway.sales.single;
-    expect(sale.invoiceKind, InvoiceKind.full);
-    expect(sale.buyerName, 'Gulf Trading W.L.L.');
-    expect(sale.buyerVatNumber, '987654321098765');
-    expect(find.text('فاتورة ضريبية'), findsOneWidget);
-    expect(find.text('Tax Invoice'), findsOneWidget);
-    expect(find.text('Gulf Trading W.L.L.'), findsOneWidget);
+    expect(sale.invoiceKind, InvoiceKind.simplified);
+    expect(sale.buyerName, isEmpty);
+    expect(sale.buyerVatNumber, isEmpty);
+    expect(find.textContaining('Simplified Tax Invoice'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
