@@ -351,6 +351,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   /// Turns a save failure into a clear message for the step that failed.
   String _productSaveError(Object error, String stage) {
+    // Clear validation messages from the save itself, such as a duplicate barcode.
+    if (error is StateError) return error.message;
     if (error is TimeoutException) {
       if (stage == 'Saving product') {
         return 'Save confirmation timed out. Check your connection and retry; '
@@ -539,30 +541,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
               });
 
               try {
-                // Rules authorize queries by store; filtering after reading is too late.
-                final duplicateBarcodeQuery = await productFirestore
-                    .collection('products')
-                    .where('storeCode', isEqualTo: storeCode)
-                    .where('barcode', isEqualTo: barcode)
-                    .get(const GetOptions(source: Source.server))
-                    .timeout(_requestTimeout);
-                if (!context.mounted) return;
-
-                // Barcodes must be unique within the store, excluding the product being edited.
-                final bool barcodeExists = duplicateBarcodeQuery.docs.any((doc) {
-                  final data = doc.data();
-                  final productStoreCode = (data['storeCode'] ?? '').toString().trim();
-
-                  return doc.id != productRef.id && productStoreCode == storeCode;
-                });
-
-                if (barcodeExists) {
-                  setDialogState(() {
-                    saveError = 'This barcode already exists';
-                  });
-                  return;
-                }
-
+                // The duplicate-barcode check runs once, inside ProductBarcodes.save,
+                // together with the atomic barcode claim (one fewer server round trip).
                 final image = preparedImage ?? imagePreviewUrl.trim();
                 if (!context.mounted) return;
 
