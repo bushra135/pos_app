@@ -22,6 +22,18 @@ export async function verifyCustomerToken(token,env,fetcher=fetch) {
 }
 export async function checkoutServiceToken(env,fetcher=fetch) {
   const {project,key}=authConfig(env);
+  const refresh=env.CHECKOUT_SERVICE_REFRESH_TOKEN;
+  if(typeof refresh==='string'&&refresh.length>=32){
+    const cacheKey=project+':refresh:'+refresh,existing=serviceTokens.get(cacheKey);
+    if(existing&&existing.until>Date.now()+60000)return existing.token;
+    const response=await fetcher('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(key),{
+      method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({grant_type:'refresh_token',refresh_token:refresh}).toString(),signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw new Error('Checkout service unavailable');
+    const result=await response.json();
+    if(typeof result.id_token!=='string'||!result.id_token||!Number.isFinite(Number(result.expires_in)))throw new Error('Invalid service authentication');
+    serviceTokens.clear();serviceTokens.set(cacheKey,{token:result.id_token,until:Date.now()+Math.min(Number(result.expires_in),3600)*1000});return result.id_token;
+  }
   const email=env.CHECKOUT_SERVICE_EMAIL,password=env.CHECKOUT_SERVICE_PASSWORD;
   if(typeof email!=='string'||typeof password!=='string'||password.length<32)throw new Error('Checkout service is not configured');
   const cacheKey=`${project}:${email}:${password}`;
