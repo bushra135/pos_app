@@ -376,6 +376,17 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         // Preserve scan order and stock checks without dropping the next barcode.
         if (_pendingBarcodes.isNotEmpty) {
           unawaited(_addProductByBarcode(_pendingBarcodes.removeAt(0)));
+        } else if (_usesBrowserScanner &&
+            !_browserScannerOpen &&
+            !_isManualEntryVisible &&
+            !_isProductInfoOpen) {
+          // Stock/unknown-product dialogs release the camera. Resume after the
+          // scan finishes, when the guard no longer blocks opening it.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+              unawaited(_openBrowserCheckout());
+            }
+          });
         }
       }
     }

@@ -166,6 +166,49 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+  for (final accept in [false, true]) {
+    testWidgets('camera resumes after the stock dialog: accept=$accept', (tester) async {
+      final db = await databaseFactoryMemory.openDatabase('stock-resume-$accept');
+      final sync = _OutOfStockSync(LocalPosStore(db));
+      SaleSyncService.maybeInstance = sync;
+      addTearDown(() async {
+        SaleSyncService.maybeInstance = null;
+        sync.dispose();
+        await db.close();
+      });
+      final requests = <Completer<bool>>[];
+      late Future<String> Function(String) scan;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ScanScreen(
+            browserCheckout: ({required onBarcode, required summary}) {
+              scan = onBarcode;
+              final request = Completer<bool>();
+              requests.add(request);
+              return request.future;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(requests.length, 1);
+      final response = scan('SKU-STOCK');
+      await tester.pumpAndSettle();
+      expect(find.text('Out of stock in the system'), findsOneWidget);
+      requests.first.complete(false); // Browser close releases its active request.
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(accept ? 'Sell as miscounted' : 'Cancel'));
+      await tester.pumpAndSettle();
+      await response;
+      expect(requests.length, 2);
+      expect(CartManager.items.length, accept ? 1 : 0);
+      expect(tester.takeException(), isNull);
+      requests.last.complete(false);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
   for (final width in [320.0, 800.0]) {
     testWidgets('Manual barcode entry and review stay usable at width $width', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -218,4 +261,24 @@ class _MissingProductSync extends SaleSyncService {
 class _UnusedGateway implements SaleGateway {
   @override
   Future<void> commit(SaleRecord sale) async => throw StateError('No sale should be submitted');
+}
+
+class _OutOfStockSync extends _MissingProductSync {
+  _OutOfStockSync(super.store);
+  @override
+  Future<Map<String, dynamic>> findProduct(
+    String barcode, {
+    bool preferCache = false,
+    bool allowStockCorrection = false,
+  }) async {
+    if (!allowStockCorrection) throw OutOfStockException('Test product');
+    return {
+      'id': 'stock-test',
+      'storeCode': 'TEST',
+      'name': 'Test product',
+      'price': 1.0,
+      'barcode': barcode,
+      'image': '',
+    };
+  }
 }

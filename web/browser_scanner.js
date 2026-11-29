@@ -182,7 +182,7 @@ window.ShopPadBrowserScanner = {
           const acquired = await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});
           if (closed) { acquired.getTracks().forEach(track => track.stop()); return; }
           stream = acquired;
-          reader = new window.ZXing.BrowserMultiFormatReader();
+          reader = new window.ZXing.BrowserMultiFormatReader(null, 150);
           await reader.decodeFromStream(stream, video, detect);
           if (!closed && inline) retry.style.display = 'none';
           if (!closed) message.textContent = inline

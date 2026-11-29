@@ -615,7 +615,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 }
                 // Cost lives in an owner-only collection and needs the product to exist.
                 Future<void> saveCost() async {
-                  if (_isOwner && cost != null && cost >= 0 && cost != (savedCost ?? -1)) {
+                  if (_isOwner && cost != null && cost >= 0 && cost != (savedCost ?? 0)) {
                     await ProductCosts.save(
                       productFirestore,
                       productId: productRef.id,
