@@ -3,9 +3,17 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function humanSignedIn() { return signedIn() && request.auth.token.get('checkoutService', false) != true; }
+    function humanVerified() { return verified() && request.auth.token.get('checkoutService', false) != true; }
+    // Dedicated backend identity. Clients cannot assign Firebase Auth custom claims.
+    function trustedCheckoutService() {
+      return verified() && request.auth.token.get('checkoutService', false) == true
+        && get(/databases/$(database)/documents/system/checkoutService).data.get('enabled', false) == true
+        && get(/databases/$(database)/documents/system/checkoutService).data.get('uid', '') == request.auth.uid;
+    }
     function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function enabled() {
-      return verified() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+      return humanVerified() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && profile().get('isActive', true) != false
         && !(profile().get('status', '') in ['disabled', 'pending']);
     }
@@ -38,10 +46,11 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow get: if signedIn() && (uid == request.auth.uid || owner(resource.data.storeCode));
+      allow get: if trustedCheckoutService();
+      allow get: if humanSignedIn() && (uid == request.auth.uid || owner(resource.data.storeCode));
       allow list: if owner(resource.data.storeCode);
       // A new owner can claim only the new store created in the SAME batch.
-      allow create: if signedIn() && uid == request.auth.uid
+      allow create: if humanSignedIn() && uid == request.auth.uid
         && request.resource.data.uid == uid
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.keys().hasOnly(['uid','fullName','email','role','storeName','storeCode','createdAt','isActive','status'])
@@ -62,7 +71,7 @@ service cloud.firestore {
         && request.resource.data.status == 'invited';
       // Own profile: name, duty, optional phone, and the email only once Firebase Auth
       // has confirmed it (it must equal the signed-in email).
-      allow update: if (signedIn() && uid == request.auth.uid
+      allow update: if (humanSignedIn() && uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName','onDuty','updatedAt','phone','email','photo'])
         && (!('email' in request.resource.data.diff(resource.data).affectedKeys())
           || request.resource.data.email == request.auth.token.email)
@@ -75,7 +84,7 @@ service cloud.firestore {
         // A cashier chooses which store to work in. Access always comes from the owner:
         // an active membership (its permissions are copied exactly), or a pending request
         // the owner must approve, or no store at all. Never the owner role.
-        || (signedIn() && uid == request.auth.uid && resource.data.role == 'cashier'
+        || (humanSignedIn() && uid == request.auth.uid && resource.data.role == 'cashier'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['storeCode','isActive','status','canEditProducts','canAdjustStock','updatedAt'])
         && request.resource.data.role == 'cashier' && request.resource.data.storeCode is string
         && ((request.resource.data.storeCode != ''
@@ -104,7 +113,8 @@ service cloud.firestore {
     // Store membership: role, permissions and status per store, set by that store's owner.
     // The person may read their own memberships (to choose a store).
     match /memberships/{id} {
-      allow get, list: if signedIn()
+      allow get: if trustedCheckoutService();
+      allow get, list: if humanSignedIn()
         && (resource.data.uid == request.auth.uid || owner(resource.data.storeCode));
       allow create, update: if owner(request.resource.data.storeCode)
         && id == request.resource.data.storeCode + '_' + request.resource.data.uid
@@ -116,7 +126,7 @@ service cloud.firestore {
           && resource.data.uid == request.resource.data.uid));
       // The invited person accepts: an active cashier membership exactly as invited, for
       // their own verified email, together with marking the invitation accepted.
-      allow create, update: if verified() && request.resource.data.uid == request.auth.uid
+      allow create, update: if humanVerified() && request.resource.data.uid == request.auth.uid
         && id == request.resource.data.storeCode + '_' + request.auth.uid
         && request.resource.data.keys().hasOnly(['storeCode','storeName','uid','email','fullName','role','status','canEditProducts','canAdjustStock','createdAt','updatedAt'])
         && request.resource.data.email == request.auth.token.email
@@ -133,8 +143,8 @@ service cloud.firestore {
     }
     // An owner's invitation to one email address for one store.
     match /invitations/{id} {
-      allow get, list: if signedIn() && (owner(resource.data.storeCode)
-        || (verified() && resource.data.email == request.auth.token.email));
+      allow get, list: if humanSignedIn() && (owner(resource.data.storeCode)
+        || (humanVerified() && resource.data.email == request.auth.token.email));
       allow create, update: if owner(request.resource.data.storeCode)
         && id == request.resource.data.storeCode + '_' + request.resource.data.email
         && request.resource.data.keys().hasOnly(['storeCode','storeName','email','fullName','canEditProducts','canAdjustStock','status','invitedBy','createdAt','expiresAt'])
@@ -149,7 +159,7 @@ service cloud.firestore {
         && request.resource.data.get('canAdjustStock', false) is bool
         && (resource == null || resource.data.storeCode == request.resource.data.storeCode);
       // The invited person accepts or declines; nothing else changes.
-      allow update: if verified() && resource.data.email == request.auth.token.email
+      allow update: if humanVerified() && resource.data.email == request.auth.token.email
         && resource.data.status == 'pending' && resource.data.expiresAt > request.time
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','respondedAt'])
         && request.resource.data.status in ['accepted','rejected']
@@ -160,8 +170,9 @@ service cloud.firestore {
       allow delete: if owner(resource.data.storeCode);
     }
     match /stores/{code} {
+      allow get: if trustedCheckoutService();
       allow read: if member(code);
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
+      allow create: if humanSignedIn() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.storeCode == code
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'owner'
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.storeCode == code;
@@ -219,12 +230,22 @@ service cloud.firestore {
           || getAfter(/databases/$(database)/documents/products/$(resource.data.productId)).data.barcode != resource.data.barcode);
     }
     match /products/{id} {
+      allow get: if trustedCheckoutService();
       allow get: if activeAccount() && (!exists(/databases/$(database)/documents/products/$(id)) || member(resource.data.storeCode));
       allow list: if member(resource.data.storeCode);
       allow create: if owner(request.resource.data.storeCode) && claimed(request.resource.data, id);
       // Unknown items never create permanent inventory; only the owner approves products.
       allow update: if owner(resource.data.storeCode) && request.resource.data.storeCode == resource.data.storeCode
         && (request.resource.data.get('barcode', '') == resource.data.get('barcode', '') || claimed(request.resource.data, id));
+      // The server can lower stock only with its new receipt in the same transaction.
+      allow update: if trustedCheckoutService()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock','quantity','lastSaleId','lastStockCorrection'])
+        && request.resource.data.stock is int && request.resource.data.stock >= 0
+        && request.resource.data.stock <= resource.data.get('stock', resource.data.get('quantity', 0))
+        && request.resource.data.get('quantity', request.resource.data.stock) == request.resource.data.stock
+        && !exists(/databases/$(database)/documents/sales/$(request.resource.data.lastSaleId))
+        && getAfter(/databases/$(database)/documents/sales/$(request.resource.data.lastSaleId)).data.storeCode == resource.data.storeCode
+        && id in getAfter(/databases/$(database)/documents/sales/$(request.resource.data.lastSaleId)).data.productIds;
       // Cashiers the owner allowed may edit catalogue details (not stock) in their store.
       // Sale linkage and correction audit fields remain transaction-controlled.
       allow update: if member(resource.data.storeCode) && profile().role == 'cashier'
@@ -281,6 +302,7 @@ service cloud.firestore {
     }
     // Cost prices live apart from products, so only the owner can read them.
     match /productCosts/{productId} {
+      allow get: if trustedCheckoutService();
       allow read: if owner(resource.data.storeCode);
       allow create, update: if owner(request.resource.data.storeCode)
         && request.resource.data.keys().hasOnly(['storeCode','cost','updatedAt'])
@@ -307,6 +329,7 @@ service cloud.firestore {
         && math.abs(data.subtotal - item.price * item.quantity) < 0.0005;
     }
     match /sales/{id} {
+      allow get: if trustedCheckoutService();
       allow get: if activeAccount() && (!exists(/databases/$(database)/documents/sales/$(id))
         || owner(resource.data.storeCode)
         || (member(resource.data.storeCode) && resource.data.cashierUid == request.auth.uid));
@@ -314,30 +337,22 @@ service cloud.firestore {
         || (member(resource.data.storeCode) && resource.data.cashierUid == request.auth.uid);
       allow create: if (request.resource.data.get('unknownBarcode', '') == ''
           && (request.resource.data.get('items', []).size() == 0 || !request.resource.data.items[0].get('productId', '').matches('^unknown_.*'))
-          && owner(request.resource.data.storeCode))
-        || (member(request.resource.data.storeCode) && request.resource.data.cashierUid == request.auth.uid
+          && owner(request.resource.data.storeCode));
+      // Only the backend creates cashier receipts after checking every product line.
+      allow create: if trustedCheckoutService()
         && request.resource.data.id == id && request.resource.data.status == 'completed'
-        && request.resource.data.type == 'sale' && request.resource.data.items is list
-        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 100
-        && request.resource.data.total is number && request.resource.data.total >= 0
-        && request.resource.data.subtotal is number && request.resource.data.discount is number
-        && request.resource.data.discount >= 0
-        && request.resource.data.discount <= request.resource.data.subtotal
-        && math.abs(request.resource.data.total - (request.resource.data.subtotal - request.resource.data.discount)) < 0.0005
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.createdAt <= request.time + duration.value(10, 'm')
-        && request.resource.data.createdAt >= request.time - duration.value(30, 'd')
+        && request.resource.data.type == 'sale'
+        && request.resource.data.requestDigest.matches('^[a-f0-9]{64}$')
         && request.resource.data.syncedAt == request.time
-        && request.resource.data.productIds is list
-        && ((request.resource.data.get('unknownBarcode', '') == ''
-            && !request.resource.data.items[0].get('productId', '').matches('^unknown_.*'))
-          || validUnknownSale(request.resource.data)));
+        && request.resource.data.items is list && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 100;
       allow update, delete: if false;
     }
     // Barcode details shared between stores: name, category, compact image and a suggested
     // price. Stock and store identity are never stored. The first store to save a barcode
     // wins, and entries cannot be changed or listed.
     match /catalog/{code} {
+      allow get: if trustedCheckoutService();
       allow get: if activeAccount() && (!exists(/databases/$(database)/documents/catalog/$(code)) || resource.data.get('contributedBy', '') == 'store');
       allow list: if false;
       allow create: if activeAccount()

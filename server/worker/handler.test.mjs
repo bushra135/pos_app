@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createCheckoutWorker} from './handler.mjs';
+import {CheckoutAuthError} from './auth.mjs';
+const env={SHOPPAD_ALLOWED_ORIGINS:'https://shop.example'};
+const call=(worker,{method='POST',origin='https://shop.example',body='{}',token='customer-token',content='application/json',path='/checkout'}={})=>worker.fetch(new Request('https://backend.example'+path,{method,headers:{...(origin?{Origin:origin}:{}),...(content?{'Content-Type':content}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(!['GET','HEAD'].includes(method)?{body}:{})}),env);
+test('preflight permits only the configured app origin',async()=>{const worker=createCheckoutWorker();const ok=await call(worker,{method:'OPTIONS',body:undefined});assert.equal(ok.status,204);assert.equal(ok.headers.get('Access-Control-Allow-Origin'),'https://shop.example');assert.equal((await call(worker,{method:'OPTIONS',origin:'https://evil.example',body:undefined})).status,403);});
+test('unauthenticated callers never reach checkout data',async()=>{let called=false;const worker=createCheckoutWorker({dbFactory:()=>{called=true;}});assert.equal((await call(worker,{token:null})).status,401);assert.equal(called,false);});
+test('bad, foreign or revoked customer tokens never reach checkout data',async()=>{let called=false;const worker=createCheckoutWorker({verify:async()=>{throw new CheckoutAuthError();},dbFactory:()=>{called=true;}});assert.equal((await call(worker)).status,401);assert.equal(called,false);});
+test('wrong routes, methods and content types are rejected',async()=>{const w=createCheckoutWorker();assert.equal((await call(w,{path:'/checkout?extra=1'})).status,404);assert.equal((await call(w,{method:'GET',body:undefined})).status,405);assert.equal((await call(w,{content:'text/plain'})).status,415);});
+test('malformed and oversized JSON fail before database access',async()=>{const w=createCheckoutWorker({verify:async()=>({uid:'cashier',email_verified:true}),dbFactory:()=>{throw Error('Must not access database');}});assert.equal((await call(w,{body:'not-json'})).status,400);assert.equal((await call(w,{body:'x'.repeat(512*1024+1)})).status,413);});
+test('private SDK and credential errors are never returned to callers',async()=>{const w=createCheckoutWorker({verify:async()=>{throw Error('private-password-token-sdk-details');}});const r=await call(w);assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'unavailable'});assert.equal(r.headers.get('Cache-Control'),'no-store');});

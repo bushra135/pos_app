@@ -12,7 +12,7 @@ function sale(id,extra={}){return {id,storeCode:'A',storeName:'Store A',cashierU
 async function absent(id){assert.equal((await db.doc('sales/'+id).get()).exists,false);}
 async function rejectsUnchanged(input,who=identity){const stock=(await db.doc('products/pen').get()).data().stock;await assert.rejects(()=>checkout(input,who));await absent(input.id);assert.equal((await db.doc('products/pen').get()).data().stock,stock);}
 before(async()=>{const r=await fetch(`http://${host}/emulator/v1/projects/demo-shoppad-security/databases/(default)/documents`,{method:'DELETE'});assert.ok(r.ok);});
-beforeEach(async()=>{await Promise.all([
+beforeEach(async()=>{await db.doc('memberships/A_cashierA').delete();await Promise.all([
  db.doc('users/cashierA').set({role:'cashier',storeCode:'A',isActive:true,status:'active',fullName:'Cashier'}),
  db.doc('users/ownerA').set({role:'owner',storeCode:'A',fullName:'Owner'}),
  db.doc('stores/A').set({ownerUid:'ownerA',storeName:'Store A',vatRegistered:false}),
@@ -100,4 +100,13 @@ test('only the trusted completed transaction issues a verifiable receipt seal',a
  const {generateKeyPairSync}=require('node:crypto'),{createReceiptSeals}=require('../receipt_seals.cjs');const keys=generateKeyPairSync('ed25519'),seals=createReceiptSeals({keyId:'integration',privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})});
  const signedCheckout=createCheckout(db,{seals});await signedCheckout(sale('signed'),identity);const saved=(await db.doc('sales/signed').get()).data();assert.ok(saved.receiptSeal);const verified=await seals.check(saved.receiptSeal,db);assert.equal(verified.valid,true);assert.equal(verified.totalFils,2000);
  await signedCheckout(sale('signed',{createdAt:saved.createdAt.toDate().toISOString()}),identity);assert.equal((await db.doc('products/pen').get()).data().stock,49);
+});
+
+for(const status of ['removed','disabled'])test('server rejects '+status+' membership even when copied profile remains active',async()=>{
+ await db.doc('memberships/A_cashierA').set({uid:'cashierA',storeCode:'A',status});
+ await rejectsUnchanged(sale('membership-'+status));
+});
+test('server rejects a membership record bound to a different user',async()=>{
+ await db.doc('memberships/A_cashierA').set({uid:'another-person',storeCode:'A',status:'active'});
+ await rejectsUnchanged(sale('membership-other-person'));
 });
