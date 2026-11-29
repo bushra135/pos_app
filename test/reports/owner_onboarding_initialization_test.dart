@@ -42,6 +42,44 @@ Widget app(OwnerReadFirestore db, {String? Function()? uid}) => MaterialApp(
 void noChecklist(WidgetTester tester) =>
     expect(find.text('Get your store ready', skipOffstage: false), findsNothing);
 void main() {
+  testWidgets('closing the checklist persists for its store and survives remounting', (
+    tester,
+  ) async {
+    final db = await configuredStore();
+    await db.seed('users').doc('cashier').delete();
+    await tester.pumpWidget(app(db));
+    await tester.pumpAndSettle();
+    expect(find.text('Get your store ready'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    noChecklist(tester);
+    expect((await db.seed('stores').doc('READY').get()).data()!['setupDismissed'], true);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    final gate = Completer<void>();
+    db.beforeRead = (path, _) async {
+      if (path == 'stores/READY') await gate.future;
+    };
+    await tester.pumpWidget(app(db));
+    await tester.pump();
+    noChecklist(tester);
+    gate.complete();
+    await tester.pumpAndSettle();
+    noChecklist(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    db.beforeRead = null;
+    await db.seed('users').doc('other-owner').set({
+      'role': 'owner',
+      'storeCode': 'OTHER',
+      'fullName': 'Other',
+    });
+    await db.seed('stores').doc('OTHER').set({'ownerUid': 'other-owner', 'storeCode': 'OTHER'});
+    await tester.pumpWidget(app(db, uid: () => 'other-owner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Get your store ready'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('configured store never renders checklist while dashboard reads are pending', (
     tester,
   ) async {

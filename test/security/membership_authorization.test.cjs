@@ -37,3 +37,15 @@ test('active membership allows granted edit and cannot access another store',asy
  await put('products/membership-foreign',{storeCode:'OTHER_QA',name:'Private',price:2,stock:3});
  assert.equal(await call('products/membership-foreign',uid),403);
 });
+
+test('setup dismissal is persistent, owner-only, and cannot change protected store fields',async()=>{
+ const path='stores/'+code;
+ assert.equal(await call(path,uid,{method:'PATCH',data:{setupDismissed:true},mask:true}),403);
+ await put('users/other-setup-owner',{uid:'other-setup-owner',role:'owner',storeCode:'OTHER_SETUP',isActive:true,status:'active'});
+ assert.equal(await call(path,'other-setup-owner',{method:'PATCH',data:{setupDismissed:true},mask:true}),403);
+ assert.equal(await call(path,owner,{method:'PATCH',data:{setupDismissed:'true'},mask:true}),403);
+ assert.equal(await call(path,owner,{method:'PATCH',data:{setupDismissed:true,ownerUid:uid},mask:true}),403);
+ assert.equal(await call(path,owner,{method:'PATCH',data:{setupDismissed:true},mask:true}),200);
+ const r=await fetch(root+'/'+path,{headers:{Authorization:'Bearer '+token(owner)}});
+ assert.equal((await r.json()).fields.setupDismissed.booleanValue,true);
+});

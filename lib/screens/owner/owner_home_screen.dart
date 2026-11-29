@@ -75,12 +75,15 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
   // Null means readiness is unknown, not incomplete. Dashboard defaults and cached
   // empty queries must never be interpreted as unfinished store setup.
   _SetupProgress? _setup;
+  bool _setupDismissed = false;
   String? _ownerUid;
   int _ownerLoad = 0;
   int _dashboardLoad = 0;
   bool get _needsSetup {
     final setup = _setup;
-    return setup != null && !(setup.products && setup.cashiers && setup.benefit && setup.vat);
+    return !_setupDismissed &&
+        setup != null &&
+        !(setup.products && setup.cashiers && setup.benefit && setup.vat);
   }
 
   int activeCashierCount = 0;
@@ -134,6 +137,7 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
     setState(() {
       if (_ownerUid != uid) {
         storeCode = '';
+        _setupDismissed = false;
         isLoading = true;
       }
       _ownerUid = uid;
@@ -175,6 +179,7 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
       setState(() {
         firstName = fullName.isNotEmpty ? fullName.split(' ')[0] : '';
         storeName = store['storeName'] ?? data['storeName'] ?? '';
+        if (storeCode != ownerStoreCode) _setupDismissed = false;
         storeCode = ownerStoreCode;
         isLoading = false;
       });
@@ -217,6 +222,7 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
       ).wait;
       if (!current()) return;
       final storeData = storeSnapshot.data();
+      _setupDismissed = _setupDismissed || storeData?['setupDismissed'] == true;
       final benefitReady = (storeData?['benefitNumber'] ?? '').toString().trim().isNotEmpty;
       final vatReady = StoreVat.fromStore(storeData).configured;
       final totalCashiers = cashiersSnapshot.docs.length;
@@ -748,9 +754,23 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Get your store ready'.tr,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: AppTypography.subtitle),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Get your store ready'.tr,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: AppTypography.subtitle,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close'.tr,
+                onPressed: _dismissSetup,
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
           ),
           Text(
             (left == 1 ? '1 step left' : '{n} steps left').trArgs({'n': left}),
@@ -782,6 +802,22 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
         ],
       ),
     );
+  }
+
+  /// Persist this optional checklist choice on the store, across devices and sessions.
+  Future<void> _dismissSetup() async {
+    final code = storeCode, uid = _userId;
+    if (code.isEmpty || uid == null || _setupDismissed) return;
+    setState(() => _setupDismissed = true);
+    try {
+      await _firestore.collection('stores').doc(code).update({'setupDismissed': true});
+    } catch (_) {
+      if (!mounted || storeCode != code || _userId != uid) return;
+      setState(() => _setupDismissed = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        appSnackBar(backgroundColor: AppColors.danger, content: Text('Could not save changes'.tr)),
+      );
+    }
   }
 
   /// Today's receipts flagged for review, with a direct way to open them.

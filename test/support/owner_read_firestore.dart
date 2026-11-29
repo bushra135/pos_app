@@ -36,6 +36,8 @@ class _Document implements DocumentReference<Map<String, dynamic>> {
   final DocumentReference<Map<String, dynamic>> inner;
   final OwnerReadFirestore db;
   @override
+  Future<void> update(Map<Object, Object?> data) => inner.update(data);
+  @override
   Future<DocumentSnapshot<Map<String, dynamic>>> get([GetOptions? options]) async {
     await db.read(inner.path, options);
     return _DocumentSnapshot(await inner.get(options), db.fromCache);

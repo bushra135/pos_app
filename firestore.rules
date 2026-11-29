@@ -170,6 +170,10 @@ service cloud.firestore {
       allow delete: if owner(resource.data.storeCode);
     }
     match /stores/{code} {
+      // Only the owner may permanently dismiss this store's optional checklist.
+      allow update: if owner(code)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['setupDismissed'])
+        && request.resource.data.setupDismissed == true;
       allow get: if trustedCheckoutService();
       allow read: if member(code);
       allow create: if humanSignedIn() && request.resource.data.ownerUid == request.auth.uid
