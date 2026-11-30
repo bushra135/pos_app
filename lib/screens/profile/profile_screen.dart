@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:pos_app/widgets/app_snack_bar.dart';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -12,20 +11,16 @@ import '../../app/app_colors.dart';
 import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
 import '../../widgets/motion.dart';
-import '../../widgets/sale_sync_panel.dart';
 import '../../utils/cart_manager.dart';
-import '../backup/backup_screen.dart';
 import '../auth/store_access_screen.dart';
 import '../../app/app_language.dart';
 import '../../widgets/adaptive_layout.dart';
 import '../../services/profile_edits.dart';
 import '../../utils/profile_photo_data.dart';
-import 'unknown_items_card.dart';
-import 'vat_settings_card.dart';
-import '../../widgets/qr_image_box.dart';
+import 'settings_screen.dart';
 
-/// Shows user details and payment settings shared by store employees.
-/// Shows account details, payment settings, sync status and owner recovery access.
+/// The signed-in person: photo, name, role and account details, with links to
+/// Settings (store, sync, language) and sign-out.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -46,8 +41,6 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-/// Account details, profile photo, payment and VAT settings (owner), sync status,
-/// backup, password reset and sign-out.
 class _ProfileScreenState extends State<ProfileScreen> {
   FirebaseFirestore get _firestore => widget.firestore ?? FirebaseFirestore.instance;
   String? get _userId {
@@ -63,25 +56,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _loadedUid;
   int _loadGeneration = 0;
   bool _checkingEmail = false;
-  String _lastBenefitNumber = '';
   String name = '';
   String phone = '';
   String email = '';
   String role = '';
   String storeName = '';
   String storeCode = '';
-  String benefitQrBase64 = '';
   String photo = '';
   bool _photoSaving = false;
   Map<String, dynamic> storeData = const {};
 
   bool isLoading = true;
-  bool isSaving = false;
   bool _loggingOut = false;
-
-  bool isPaymentExpanded = false;
-
-  final TextEditingController benefitNumberController = TextEditingController();
 
   @override
   void initState() {
@@ -100,13 +86,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    benefitNumberController.dispose();
-    super.dispose();
-  }
-
-  // Only the store owner can edit payment settings in this screen.
   bool get isOwner => role.toLowerCase() == 'owner';
 
   /// Paint account/store data without waiting for Auth reload. Re-entering this
@@ -117,10 +96,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     bool current() => mounted && generation == _loadGeneration && uid == _userId;
     if (_loadedUid != uid) {
       isLoading = true;
-      name = phone = email = role = storeName = storeCode = benefitQrBase64 = photo = '';
+      name = phone = email = role = storeName = storeCode = photo = '';
       storeData = const {};
-      benefitNumberController.clear();
-      _lastBenefitNumber = '';
     }
     _loadedUid = uid;
     try {
@@ -140,7 +117,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ? <String, dynamic>{}
           : (await _firestore.collection('stores').doc(code).get()).data() ?? <String, dynamic>{};
       if (!current()) return;
-      final benefit = (store['benefitNumber'] ?? '').toString();
       setState(() {
         name = (userData['fullName'] ?? '').toString();
         email = (userData['email'] ?? '').toString();
@@ -150,12 +126,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         storeName = (store['storeName'] ?? userData['storeName'] ?? '').toString();
         storeCode = code;
         storeData = store;
-        benefitQrBase64 = (store['benefitQrBase64'] ?? '').toString();
-        // Refresh server values without replacing an unsaved payment-number edit.
-        if (benefitNumberController.text == _lastBenefitNumber) {
-          benefitNumberController.text = benefit;
-        }
-        _lastBenefitNumber = benefit;
         isLoading = false;
       });
       if (widget.currentUserId == null) unawaited(_syncConfirmedEmail(uid, email));
@@ -288,103 +258,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         content: Text(message.tr),
       ),
     );
-  }
-
-  /// Owner picks the BenefitPay QR image; it is saved on the store for receipts.
-  Future<void> _pickQrImage() async {
-    if (!isOwner) return;
-
-    try {
-      final picker = ImagePicker();
-      final XFile? pickedFile = await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 40,
-      );
-
-      if (pickedFile == null) return;
-
-      setState(() {
-        isSaving = true;
-      });
-
-      final Uint8List bytes = await pickedFile.readAsBytes();
-      // The receipt screen reads this Base64 payment image from the store record.
-      final String base64String = base64Encode(bytes);
-
-      await _firestore.collection('stores').doc(storeCode).update({
-        'benefitQrBase64': base64String,
-      });
-
-      setState(() {
-        benefitQrBase64 = base64String;
-        isSaving = false;
-      });
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          backgroundColor: AppColors.success,
-          content: Text('QR uploaded successfully'.tr),
-        ),
-      );
-    } catch (e) {
-      // Details go to the debug log only; the owner sees a friendly message.
-      debugPrint('QR upload failed: $e');
-      setState(() {
-        isSaving = false;
-      });
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          backgroundColor: AppColors.danger,
-          content: Text('Could not upload the QR image. Try again.'.tr),
-        ),
-      );
-    }
-  }
-
-  /// Saves the store's BenefitPay number.
-  Future<void> _savePaymentData() async {
-    if (!isOwner) return;
-
-    try {
-      setState(() {
-        isSaving = true;
-      });
-
-      final String newBenefitNumber = benefitNumberController.text.trim();
-
-      await _firestore.collection('stores').doc(storeCode).update({
-        'benefitNumber': newBenefitNumber,
-      });
-
-      setState(() {
-        isSaving = false;
-      });
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(backgroundColor: AppColors.success, content: Text('Payment settings saved'.tr)),
-      );
-    } catch (e) {
-      debugPrint('Payment settings save failed: $e');
-      setState(() {
-        isSaving = false;
-      });
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          backgroundColor: AppColors.danger,
-          content: Text('Could not save payment settings. Try again.'.tr),
-        ),
-      );
-    }
   }
 
   /// Saves the cart on the device, then signs out.
@@ -662,6 +535,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Store, sync and language settings on their own page; the profile refreshes on return.
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(
+          isOwner: isOwner,
+          storeCode: storeCode,
+          store: storeData,
+          firestore: widget.firestore,
+        ),
+      ),
+    );
+    if (mounted) await _loadUserData();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
@@ -798,8 +686,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 16),
                   if (isOwner && widget.onSwitchMode != null) ...[
                     Card(
+                      margin: EdgeInsets.zero,
                       child: ListTile(
                         leading: Icon(
                           widget.cashierMode ? Icons.manage_accounts_outlined : Icons.point_of_sale,
@@ -822,6 +712,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                   if (!isOwner && _userId != null) ...[
                     Card(
+                      margin: EdgeInsets.zero,
                       child: ListTile(
                         leading: const Icon(Icons.storefront_outlined),
                         title: Text('Your stores'.tr),
@@ -842,251 +733,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  const SaleSyncPanel(inProfile: true),
-                  const SizedBox(height: 16),
-                  if (isOwner && storeCode.isNotEmpty) ...[
-                    VatSettingsCard(
-                      key: ValueKey(storeData.hashCode),
-                      storeCode: storeCode,
-                      store: storeData,
-                      onSaved: _loadUserData,
-                    ),
-                    const SizedBox(height: 16),
-                    UnknownItemsCard(
-                      key: ValueKey('unknown-${storeData.hashCode}'),
-                      storeCode: storeCode,
-                      store: storeData,
-                      onSaved: _loadUserData,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.text.withValues(alpha: 0.04),
-                          blurRadius: 12,
-                          offset: const Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        InkWell(
-                          borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-                          onTap: () {
-                            setState(() {
-                              isPaymentExpanded = !isPaymentExpanded;
-                            });
-                          },
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  color: AppColors.soft,
-                                  borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-                                ),
-                                child: const Icon(
-                                  Icons.payments_outlined,
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Payment settings'.tr,
-                                      style: TextStyle(
-                                        fontSize: AppTypography.section,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.text,
-                                      ),
-                                    ),
-                                    SizedBox(height: 4),
-                                    Text(
-                                      'Manage Benefit payment information'.tr,
-                                      style: TextStyle(
-                                        fontSize: AppTypography.caption,
-                                        color: AppColors.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                isPaymentExpanded
-                                    ? Icons.keyboard_arrow_up
-                                    : Icons.keyboard_arrow_down,
-                                color: AppColors.muted,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (isPaymentExpanded) ...[
-                          const SizedBox(height: 18),
-                          TextField(
-                            controller: benefitNumberController,
-                            enabled: isOwner,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Benefit number'.tr,
-                              hintText: 'Enter your Benefit number'.tr,
-                              filled: true,
-                              fillColor: AppColors.background,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: AppColors.background,
-                              borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  'Benefit QR'.tr,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.text,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                QrImageBox(
-                                  base64: benefitQrBase64,
-                                  size: 160,
-                                  placeholderColor: AppColors.surface,
-                                  placeholderIcon: Icons.qr_code_2,
-                                ),
-                                if (isOwner) ...[
-                                  const SizedBox(height: 14),
-                                  OutlinedButton.icon(
-                                    onPressed: isSaving ? null : _pickQrImage,
-                                    icon: const Icon(Icons.upload_outlined),
-                                    label: Text('Upload QR'.tr),
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(color: AppColors.primaryDark),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(AppSpacing.smallRadius),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (isOwner) ...[
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: isSaving ? null : _savePaymentData,
-                                style: ElevatedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 16),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-                                  ),
-                                ),
-                                child: isSaving
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                          color: AppColors.onBrand,
-                                          strokeWidth: 2.5,
-                                        ),
-                                      )
-                                    : Text(
-                                        'Save payment settings'.tr,
-                                        style: TextStyle(
-                                          color: AppColors.onBrand,
-                                          fontSize: AppTypography.button,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (isOwner && storeCode.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.backup_outlined),
-                        title: Text('Backup & recovery'.tr),
-                        subtitle: Text('Create a cloud copy or recover missing records'.tr),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => BackupScreen(storeCode: storeCode)),
-                        ),
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: const Icon(Icons.settings_outlined, color: AppColors.primaryDark),
+                      title: Text('Settings'.tr),
+                      subtitle: Text(
+                        (isOwner && storeCode.isNotEmpty
+                                ? 'Payments, VAT, sync, backup and language'
+                                : 'Sync and language')
+                            .tr,
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 22),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.text.withValues(alpha: 0.04),
-                          blurRadius: 12,
-                          offset: const Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'AI Assisted Pocket Register'.tr,
-                          style: TextStyle(fontSize: AppTypography.caption, color: AppColors.muted),
-                        ),
-                        SizedBox(height: 6),
-                        Text(
-                          'Version 1.0.0'.tr,
-                          style: TextStyle(fontSize: AppTypography.caption, color: AppColors.muted),
-                        ),
-                      ],
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _openSettings,
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  // Language: the whole app switches text and direction at once.
-                  OutlinedButton.icon(
-                    onPressed: AppLanguage.toggle,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AppColors.surface,
-                      foregroundColor: AppColors.text,
-                      side: const BorderSide(color: AppColors.border),
-                      minimumSize: const Size.fromHeight(54),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                      ),
-                    ),
-                    icon: const Icon(Icons.translate_rounded, color: AppColors.primaryDark),
-                    label: Text(
-                      '${'Language'.tr}: ${AppLanguage.isArabic ? 'العربية' : 'English'}  ·  ${AppLanguage.isArabic ? 'English' : 'العربية'}',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 24),
                   GestureDetector(
                     onTap: _loggingOut ? null : _logout,
                     child: Container(

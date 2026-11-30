@@ -46,7 +46,7 @@ Generated platform folders (`android`, `web`) and `firebase_options.dart` are in
 4. `SaleSyncService.findProduct` finds the store product and checks available stock, including pending reservations and the cart.
 5. `CartManager` adds or updates the in-memory cart. The scan screen displays the same cart used by `cart/cart_screen.dart`.
 6. `checkout/checkout_receipt_screen.dart` creates a fixed `SaleRecord` and submits it through `SaleSyncService`.
-7. `LocalPosStore` durably keeps pending cash receipts. `FirestoreSaleGateway` checks authoritative stock and saves the sale with stock changes in a Firestore transaction. A stable sale ID prevents repeated submission from making another sale.
+7. `LocalPosStore` durably keeps pending cash receipts. `TrustedSaleGateway` sends the receipt with a Firebase ID token to the hosted checkout service. `server/checkout_core.cjs` validates store membership, prices and stock, then saves the sale and stock changes atomically. A stable sale ID prevents repeated submission from making another sale.
 8. `SaleReceiptView` displays the saved snapshot after the cart is cleared. `ReceiptService.generatePdf` produces the PDF. Export errors do not resubmit payment.
 
 The scan screen's `build` method lists its six UI sections. Each section has a named builder; camera and cart logic stay in named event handlers in the same file.
@@ -60,7 +60,7 @@ The scan screen's `build` method lists its six UI sections. Each section has a n
 | `utils/cart_manager.dart` and `models/cart_item.dart` | How are quantities and cart totals calculated? |
 | `models/sale_record.dart` | What is saved, and why is a receipt a fixed snapshot? |
 | `services/sale_sync_service.dart` | What happens when a sale is submitted without a connection? |
-| `services/sale_gateway.dart` | How are stock changes and duplicate sale IDs checked online? |
+| `services/trusted_sale_gateway.dart` and `server/checkout_core.cjs` | How does authenticated checkout validate prices, stock and duplicate sale IDs? |
 | `services/local_pos_store.dart` | How are pending sales and stock reservations kept after a restart? |
 | `services/receipt_service.dart` | How is a PDF made from the saved sale? |
 | `services/backup_service.dart` | How do recovery copies avoid overwriting newer records? |
@@ -70,15 +70,15 @@ The native and web database files are intentionally separate. Conditional import
 
 ## Data and current limitations
 
-- Firestore collections are `users`, `stores`, `products` and `sales`. Store operations must be scoped by `storeCode` and protected by server rules. Hiding an owner-only button is not authorization.
+- Core Firestore collections include `users`, `stores`, `memberships`, `storeInvitations`, `products`, `productCosts` and `sales`. Store operations must be scoped by `storeCode` and protected by server rules and checkout authorization. Hiding an owner-only button is not authorization.
 - The active unpaid cart and held sales are saved automatically on this device, scoped to the authenticated user/store. Saved receipts remain separate. Wait for the cart-saved indicator before closing; a storage error offers retry. Sign-out preserves drafts for the same account. Clearing browser data removes device-only drafts.
 - Cash is supported. BenefitPay uses store-provided payment details and manual receipt confirmation; there is no bank payment-verification integration.
 - The assistant calculates insights locally using English keyword rules and store records. No AI API key or paid model is required. It still loads records from the existing Firebase store.
-- Reports read saved store data. Current checkout does not implement actual tax/discount calculations, returns or spreadsheet import.
-- Barcode input identifies a product already registered for the store; it does not automatically obtain the store's selling price.
+- Reports read saved store data. Checkout supports discounts and owner-configured VAT; the server recalculates the authoritative amounts. Product management supports pasted spreadsheet rows. Receipt-history refunds are separate from the normal checkout flow.
+- Barcode input first checks store inventory. Unknown barcodes can retrieve editable product information from the shared catalogue, the Open Facts catalogue family or UPCitemdb. Public product information does not establish a store selling price; owner approval and pricing policies still apply.
 - Low-stock information is displayed in product management. Validate real-device scanning performance before claiming equivalence to a dedicated scanner.
 - Backup is manual cloud recovery, not iCloud or a full database rollback. Read [Backup & recovery](docs/BACKUP.md) before use; owner-only server rules are deployed; recovery should still be rehearsed with test data before relying on it.
-- Cashier invitations use separate `users` records with an empty `uid`; new registered cashiers need owner approval. Availability (`onDuty`) is separate from owner-controlled account access.
+- Accounts may hold multiple store memberships. Invitations and join requests are handled by `StoreMemberships`; owners control approval and permissions. Availability (`onDuty`) is separate from owner-controlled account access.
 - Email verification uses Firebase Authentication verification links. Users open the emailed link, then return to confirm verification; no external email provider or Cloud Functions deployment is required. Delivery to the inbox rather than spam is not guaranteed.
 
 ## Product images and compatibility

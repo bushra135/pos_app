@@ -90,7 +90,7 @@ test('competing transactions cannot sell the last recorded unit twice without co
 });
 
 test('legacy unset VAT configuration keeps the existing rate and plain receipt format',async()=>{
- await db.doc('stores/A').set({ownerUid:'ownerA',storeName:'Legacy store'});await checkout(sale('legacy-vat',{vatRate:10}),identity);const saved=(await db.doc('sales/legacy-vat').get()).data();assert.equal(saved.tax,0.182);assert.equal(saved.invoiceKind,'receipt');
+ await db.doc('stores/A').set({ownerUid:'ownerA',storeName:'Legacy store'});await checkout(sale('legacy-vat',{vatRate:10}),identity);const saved=(await db.doc('sales/legacy-vat').get()).data();assert.equal(saved.tax,0.182);assert.equal(saved.invoiceKind,'receipt');await checkout(sale('no-vat-number',{vatRate:0}),identity);const plain=(await db.doc('sales/no-vat-number').get()).data();assert.equal(plain.tax,0);assert.equal(plain.invoiceKind,'receipt');
 });
 test('registered buyer invoices derive their format and retain validated buyer details',async()=>{
  await db.doc('stores/A').update({vatRegistered:true,vatNumber:'123456789012345',storeAddress:'Shop address'});await checkout(sale('buyer-invoice',{vatRate:10,buyerName:'Buyer',buyerAddress:'Buyer address',buyerVatNumber:'543210987654321'}),identity);const saved=(await db.doc('sales/buyer-invoice').get()).data();assert.equal(saved.invoiceKind,'full');assert.equal(saved.buyerVatNumber,'543210987654321');

@@ -1102,4 +1102,9 @@ const Map<String, String> arabicStrings = {
   'Member · working in another store now': 'عضو · يعمل حالياً في متجر آخر',
   "Your request to join {code} is waiting for the store owner's approval.":
       'طلبك للانضمام إلى {code} بانتظار موافقة صاحب المتجر.',
+  'Settings': 'الإعدادات',
+  'Data & sync': 'البيانات والمزامنة',
+  'General': 'عام',
+  'Payments, VAT, sync, backup and language': 'الدفع والضريبة والمزامنة والنسخ الاحتياطي واللغة',
+  'Sync and language': 'المزامنة واللغة',
 };

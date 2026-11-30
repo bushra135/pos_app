@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'community_catalog.dart';
 
-/// Product details found for a barcode, from the shared catalogue or Open Food Facts.
+/// Editable product details from the shared catalogue or free external barcode sources.
 class CatalogProduct {
   const CatalogProduct({
     required this.barcode,

@@ -30,6 +30,7 @@ import '../../services/product_barcodes.dart';
 import '../../services/stock_moves.dart';
 import '../../utils/product_import.dart';
 import '../../app/money.dart';
+import '../../widgets/adaptive_layout.dart';
 
 /// Manages store products, images, and low stock alert thresholds.
 /// Manages store-scoped products, barcode suggestions, images and low-stock alerts.
@@ -2365,149 +2366,162 @@ class _ProductsScreenState extends State<ProductsScreen> {
               ),
             ),
       body: SafeArea(
-        child: isLoadingStore
-            ? const ListSkeleton()
-            : storeCode.isEmpty
-            ? Center(child: Text('Store code not found'.tr))
-            : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: _productsStream(),
-                builder: (context, snapshot) {
-                  final waiting = snapshot.connectionState == ConnectionState.waiting;
-                  final docs = waiting || snapshot.hasError
-                      ? <QueryDocumentSnapshot<Map<String, dynamic>>>[]
-                      : _storeProductDocs(snapshot.data);
-                  // Remembered for the instant duplicate check when adding a product.
-                  if (!waiting && !snapshot.hasError && snapshot.hasData) _loadedProducts = docs;
-                  final filteredDocs = docs.where((doc) {
-                    final item = doc.data();
-                    final name = (item['name'] ?? '').toString().toLowerCase();
-                    final category = (item['category'] ?? '').toString().toLowerCase();
-                    final barcode = (item['barcode'] ?? '').toString().toLowerCase();
-                    return searchText.isEmpty ||
-                        name.contains(searchText) ||
-                        category.contains(searchText) ||
-                        barcode.contains(searchText);
-                  }).toList();
+        // Wide screens: a centred list instead of names and prices at opposite edges.
+        child: ContentWidth(
+          maxWidth: 1100,
+          child: isLoadingStore
+              ? const ListSkeleton()
+              : storeCode.isEmpty
+              ? Center(child: Text('Store code not found'.tr))
+              : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _productsStream(),
+                  builder: (context, snapshot) {
+                    final waiting = snapshot.connectionState == ConnectionState.waiting;
+                    final docs = waiting || snapshot.hasError
+                        ? <QueryDocumentSnapshot<Map<String, dynamic>>>[]
+                        : _storeProductDocs(snapshot.data);
+                    // Remembered for the instant duplicate check when adding a product.
+                    if (!waiting && !snapshot.hasError && snapshot.hasData) _loadedProducts = docs;
+                    final filteredDocs = docs.where((doc) {
+                      final item = doc.data();
+                      final name = (item['name'] ?? '').toString().toLowerCase();
+                      final category = (item['category'] ?? '').toString().toLowerCase();
+                      final barcode = (item['barcode'] ?? '').toString().toLowerCase();
+                      return searchText.isEmpty ||
+                          name.contains(searchText) ||
+                          category.contains(searchText) ||
+                          barcode.contains(searchText);
+                    }).toList();
 
-                  String nameOf(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
-                      (doc.data()['name'] ?? '').toString().toLowerCase();
-                  filteredDocs.sort((a, b) {
-                    final byChoice = switch (_sort) {
-                      _ProductSort.name => 0,
-                      _ProductSort.priceLow => _priceFrom(a.data()).compareTo(_priceFrom(b.data())),
-                      _ProductSort.priceHigh => _priceFrom(
-                        b.data(),
-                      ).compareTo(_priceFrom(a.data())),
-                      _ProductSort.stockLow => _stockFrom(a.data()).compareTo(_stockFrom(b.data())),
-                    };
-                    return byChoice != 0 ? byChoice : nameOf(a).compareTo(nameOf(b));
-                  });
+                    String nameOf(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+                        (doc.data()['name'] ?? '').toString().toLowerCase();
+                    filteredDocs.sort((a, b) {
+                      final byChoice = switch (_sort) {
+                        _ProductSort.name => 0,
+                        _ProductSort.priceLow => _priceFrom(
+                          a.data(),
+                        ).compareTo(_priceFrom(b.data())),
+                        _ProductSort.priceHigh => _priceFrom(
+                          b.data(),
+                        ).compareTo(_priceFrom(a.data())),
+                        _ProductSort.stockLow => _stockFrom(
+                          a.data(),
+                        ).compareTo(_stockFrom(b.data())),
+                      };
+                      return byChoice != 0 ? byChoice : nameOf(a).compareTo(nameOf(b));
+                    });
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(AppSpacing.page, 4, AppSpacing.page, 14),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: searchController,
-                                onChanged: (value) =>
-                                    setState(() => searchText = value.trim().toLowerCase()),
-                                decoration: InputDecoration(
-                                  hintText: 'Search name, category or barcode'.tr,
-                                  prefixIcon: Icon(Icons.search_rounded, color: AppColors.muted),
-                                  contentPadding: EdgeInsets.symmetric(vertical: 14),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            _buildSortButton(),
-                            const SizedBox(width: 8),
-                            _squareAction(
-                              tooltip: _gridView ? 'List view'.tr : 'Grid view'.tr,
-                              icon: _gridView
-                                  ? Icons.view_agenda_outlined
-                                  : Icons.grid_view_rounded,
-                              onPressed: _toggleView,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: waiting
-                            ? const ListSkeleton()
-                            : snapshot.hasError
-                            ? Center(child: Text('Something went wrong'.tr))
-                            : filteredDocs.isEmpty
-                            ? AppEmptyState(
-                                icon: Icons.inventory_2_outlined,
-                                title: docs.isEmpty
-                                    ? 'Your inventory starts here'.tr
-                                    : 'No products found'.tr,
-                                message: docs.isEmpty
-                                    ? 'Tap Add to create your first product with its barcode, price, and stock.'
-                                          .tr
-                                    : 'Try another name, category or barcode.'.tr,
-                              )
-                            : _gridView
-                            ? GridView.builder(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.page,
-                                  0,
-                                  AppSpacing.page,
-                                  96,
-                                ),
-                                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 220,
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 12,
-                                  // Taller tiles when the system text size is larger.
-                                  mainAxisExtent:
-                                      232 * MediaQuery.textScalerOf(context).scale(14) / 14,
-                                ),
-                                itemCount: filteredDocs.length,
-                                itemBuilder: (context, i) => FadeSlideIn(
-                                  index: i,
-                                  child: PressableScale(child: _productTile(filteredDocs[i])),
-                                ),
-                              )
-                            : ListView(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.page,
-                                  0,
-                                  AppSpacing.page,
-                                  96,
-                                ),
-                                children: [
-                                  Material(
-                                    color: AppColors.surface,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                                      side: const BorderSide(color: AppColors.border),
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: Column(
-                                      children: [
-                                        for (var i = 0; i < filteredDocs.length; i++) ...[
-                                          if (i > 0)
-                                            const Divider(height: 1, color: AppColors.soft),
-                                          FadeSlideIn(
-                                            index: i,
-                                            child: _productRow(filteredDocs[i]),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.page,
+                            4,
+                            AppSpacing.page,
+                            14,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: searchController,
+                                  onChanged: (value) =>
+                                      setState(() => searchText = value.trim().toLowerCase()),
+                                  decoration: InputDecoration(
+                                    hintText: 'Search name, category or barcode'.tr,
+                                    prefixIcon: Icon(Icons.search_rounded, color: AppColors.muted),
+                                    contentPadding: EdgeInsets.symmetric(vertical: 14),
                                   ),
-                                ],
+                                ),
                               ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                              const SizedBox(width: 10),
+                              _buildSortButton(),
+                              const SizedBox(width: 8),
+                              _squareAction(
+                                tooltip: _gridView ? 'List view'.tr : 'Grid view'.tr,
+                                icon: _gridView
+                                    ? Icons.view_agenda_outlined
+                                    : Icons.grid_view_rounded,
+                                onPressed: _toggleView,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: waiting
+                              ? const ListSkeleton()
+                              : snapshot.hasError
+                              ? Center(child: Text('Something went wrong'.tr))
+                              : filteredDocs.isEmpty
+                              ? AppEmptyState(
+                                  icon: Icons.inventory_2_outlined,
+                                  title: docs.isEmpty
+                                      ? 'Your inventory starts here'.tr
+                                      : 'No products found'.tr,
+                                  message: docs.isEmpty
+                                      ? 'Tap Add to create your first product with its barcode, price, and stock.'
+                                            .tr
+                                      : 'Try another name, category or barcode.'.tr,
+                                )
+                              : _gridView
+                              ? GridView.builder(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.page,
+                                    0,
+                                    AppSpacing.page,
+                                    96,
+                                  ),
+                                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                                    maxCrossAxisExtent: 220,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    // Taller tiles when the system text size is larger.
+                                    mainAxisExtent:
+                                        232 * MediaQuery.textScalerOf(context).scale(14) / 14,
+                                  ),
+                                  itemCount: filteredDocs.length,
+                                  itemBuilder: (context, i) => FadeSlideIn(
+                                    index: i,
+                                    child: PressableScale(child: _productTile(filteredDocs[i])),
+                                  ),
+                                )
+                              : ListView(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.page,
+                                    0,
+                                    AppSpacing.page,
+                                    96,
+                                  ),
+                                  children: [
+                                    Material(
+                                      color: AppColors.surface,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                                        side: const BorderSide(color: AppColors.border),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Column(
+                                        children: [
+                                          for (var i = 0; i < filteredDocs.length; i++) ...[
+                                            if (i > 0)
+                                              const Divider(height: 1, color: AppColors.soft),
+                                            FadeSlideIn(
+                                              index: i,
+                                              child: _productRow(filteredDocs[i]),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        ),
       ),
     );
   }

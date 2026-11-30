@@ -1,12 +1,14 @@
 # Trusted checkout server
 
-This server replaces direct client checkout writes. It uses Firebase Admin on the **server only**. No paid product API is used. No hosting plan, billing account, live data or security rules were changed while implementing it.
+Production Flutter uses `TrustedSaleGateway` to call the hosted Worker at `https://shoppad-secure-checkout.genuinebread.chatgpt.site/checkout`. The static app is published at `https://shoppad-f3d43.web.app`; Firebase Hosting does not execute server code. The corresponding restrictive Firestore rules are deployed.
 
-## Status and activation constraint
+## Active implementation and retained reference server
 
-The implementation and restrictive rules are local. **Do not publish the rules alone**: cashier checkout now requires the authenticated endpoint. The Flutter entry point uses `TrustedSaleGateway` and intentionally refuses to fall back to insecure direct writes when the endpoint is missing. The existing published preview was not updated by this change.
-
-Firebase Hosting serves static files and does not run this Node server by itself. Supply an existing trusted Node 22+ host with HTTPS, or choose a hosting option explicitly. No paid plan should be enabled automatically. A free host must still support server credentials, outbound Firestore access, sufficient request duration and exact CORS origins.
+- `checkout_core.cjs` is the canonical validation and transaction logic.
+- `worker/handler.mjs`, `worker/auth.mjs` and `worker/firestore-rest.mjs` implement the deployed Worker transport, Firebase token verification and conditional atomic REST writes. `worker/build.mjs` generates `worker/checkout-core.mjs` from the canonical core.
+- Runtime authentication secrets stay in the hosting secret store. The limited checkout-service identity is protected infrastructure, never a test account to clean up. Both the fixed app origin and the existing preview origin are explicitly allowed.
+- `index.cjs`, `checkout.cjs` and `receipt_seals.cjs` retain the Node/Firebase Admin reference implementation used by emulator and compatibility tests. The Node setup instructions below describe that alternative, not the deployed Worker configuration.
+- Production checkout has no insecure direct-client-write fallback. Preserve the coordinated app, backend and restrictive-rules configuration.
 
 ## Server setup (requires an authorized hosting environment)
 
@@ -43,9 +45,11 @@ Run within Firebase `emulators:exec` with Auth and Firestore configured. The iso
 
 This prevents the two reproduced client-write bypasses after coordinated activation. It does not prove cash or bank payment actually occurred, make a malicious device trustworthy, provide end-to-end encryption, encrypt existing IndexedDB/Sembast queues, or guarantee there are no undiscovered flaws. Device encryption needs a key/unlock/recovery policy and a tested migration that never loses pending receipts. App Check and host-level rate controls require deployment configuration; neither replaces the financial checks above.
 
-## Digital receipt seals
+## Digital receipt seals in the Node reference implementation
 
-The server signs confirmed receipts with Ed25519. Configure `SHOPPAD_RECEIPT_KEY_ID` and `SHOPPAD_RECEIPT_KEY_FILE` through the host secret store. Generate the production key on the authorized host, never in Flutter or public Hosting assets. Startup refuses missing signing configuration; tests use ephemeral in-memory keys only. Retain old **public** keys in `SHOPPAD_RECEIPT_PUBLIC_KEYS_JSON` when rotating so old receipts remain verifiable. Back up the private key only in a protected administrative secret store.
+This optional signing workflow belongs to the retained Node reference implementation and its tests. The deployed Worker does not expose `/verify` or issue these signatures; ordinary app exports do not pass a verified seal. Do not describe this as an active production feature.
+
+The Node server signs confirmed receipts with Ed25519. Configure `SHOPPAD_RECEIPT_KEY_ID` and `SHOPPAD_RECEIPT_KEY_FILE` through the host secret store. Generate the production key on the authorized host, never in Flutter or public Hosting assets. Startup refuses missing signing configuration; tests use ephemeral in-memory keys only. Retain old **public** keys in `SHOPPAD_RECEIPT_PUBLIC_KEYS_JSON` when rotating so old receipts remain verifiable. Back up the private key only in a protected administrative secret store.
 
 `GET /verify?token=...` shows a bilingual receipt verification page; `POST /verify` verifies the token for the authenticated app's receipt rendering. Neither route returns buyer details, cashier IDs, store codes, costs or the signing key. The signed digest covers invoice/customer/cashier/line details; a per-receipt nonce kept in the protected Firestore record blinds that digest against guessing private fields from the public token. The verifier checks both signature and the authoritative saved receipt. Verification responses are not cached, scripts/frames are blocked, and the page uses no external assets or analytics. Configure the host access logs to redact verification query tokens.
 

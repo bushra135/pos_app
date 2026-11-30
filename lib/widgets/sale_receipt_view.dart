@@ -14,6 +14,7 @@ import '../utils/receipt_layout.dart';
 import '../utils/receipt_text.dart';
 import 'motion.dart';
 import 'receipt_card.dart';
+import 'adaptive_layout.dart';
 
 /// Export failures stay on this screen and cannot submit the sale again.
 class SaleReceiptView extends StatefulWidget {
@@ -161,84 +162,91 @@ class _SaleReceiptViewState extends State<SaleReceiptView> {
         if (!didPop && !exporting) widget.onNewSale();
       },
       child: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  const Center(child: _SuccessMark()),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Sale saved'.tr,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: AppTypography.title, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.status,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.muted, fontSize: AppTypography.caption),
-                  ),
-                  const SizedBox(height: 24),
-                  // A receipt keeps receipt proportions on wide screens.
-                  FadeSlideIn(
-                    index: 2,
-                    offset: 24,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 460),
-                        child: _ReceiptPaper(layout: ReceiptLayout.of(sale)),
+        // Wide screens: the receipt and its buttons stay together, centred.
+        child: ContentWidth(
+          maxWidth: 640,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    const Center(child: _SuccessMark()),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Sale saved'.tr,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: AppTypography.title, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.status,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: AppTypography.caption,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      FilledButton.tonalIcon(
-                        onPressed: exporting ? null : _sendWhatsApp,
-                        icon: const Icon(Icons.chat_outlined),
-                        label: Text('Send on WhatsApp'.tr),
+                    const SizedBox(height: 24),
+                    // A receipt keeps receipt proportions on wide screens.
+                    FadeSlideIn(
+                      index: 2,
+                      offset: 24,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 460),
+                          child: _ReceiptPaper(layout: ReceiptLayout.of(sale)),
+                        ),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: exporting ? null : () => _export(print: false),
-                        icon: const Icon(Icons.ios_share_rounded),
-                        label: Text('Share PDF'.tr),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: exporting ? null : () => _export(print: true),
-                        icon: const Icon(Icons.print_outlined),
-                        label: Text('Print'.tr),
-                      ),
-                    ],
-                  ),
-                  if (exporting)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 12),
-                      child: LinearProgressIndicator(),
                     ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
-                border: Border(top: BorderSide(color: AppColors.border)),
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: exporting ? null : widget.onNewSale,
-                  icon: Icon(widget.actionIcon),
-                  label: Text(widget.actionLabel.tr),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: exporting ? null : _sendWhatsApp,
+                          icon: const Icon(Icons.chat_outlined),
+                          label: Text('Send on WhatsApp'.tr),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: exporting ? null : () => _export(print: false),
+                          icon: const Icon(Icons.ios_share_rounded),
+                          label: Text('Share PDF'.tr),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: exporting ? null : () => _export(print: true),
+                          icon: const Icon(Icons.print_outlined),
+                          label: Text('Print'.tr),
+                        ),
+                      ],
+                    ),
+                    if (exporting)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: LinearProgressIndicator(),
+                      ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border(top: BorderSide(color: AppColors.border)),
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: exporting ? null : widget.onNewSale,
+                    icon: Icon(widget.actionIcon),
+                    label: Text(widget.actionLabel.tr),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -23,6 +23,7 @@ import '../../utils/insights_from_docs.dart';
 import '../../utils/store_insights.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/receipt_card.dart';
+import '../../widgets/adaptive_layout.dart';
 
 /// Dashboard periods use local dates; history filters live on their separate route.
 enum ReportPeriod { today, week, month, year }
@@ -359,58 +360,62 @@ class _ReportsScreenState extends State<ReportsScreen> {
             )
           : null,
       body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _errorMessage != null
-            ? _ErrorState(message: _errorMessage!, onRetry: _loadReports)
-            : RefreshIndicator(
-                onRefresh: _loadReports,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.page, 16, AppSpacing.page, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildHeader(),
-                      const SizedBox(height: 16),
-                      if (_canOpenSalesHistory) ...[
-                        _buildOwnerShortcuts(),
+        // Wide screens: charts and cards at a readable width, centred.
+        child: ContentWidth(
+          maxWidth: 1200,
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _errorMessage != null
+              ? _ErrorState(message: _errorMessage!, onRetry: _loadReports)
+              : RefreshIndicator(
+                  onRefresh: _loadReports,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.page, 16, AppSpacing.page, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildHeader(),
                         const SizedBox(height: 16),
+                        if (_canOpenSalesHistory) ...[
+                          _buildOwnerShortcuts(),
+                          const SizedBox(height: 16),
+                        ],
+                        _buildPeriodSelector(),
+                        const SizedBox(height: 16),
+                        _buildHeroCard(data),
+                        const SizedBox(height: 18),
+                        _buildSectionTabs(),
+                        const SizedBox(height: 16),
+                        // One topic at a time instead of every report stacked in one long page.
+                        ...switch (_section) {
+                          _DashboardSection.sales => [
+                            _buildTrendChart(data),
+                            const SizedBox(height: 16),
+                            _buildSummaryCards(data),
+                            const SizedBox(height: 16),
+                            _buildPeakTimesSection(data),
+                            const SizedBox(height: 16),
+                            _buildPaymentMethodsSection(data),
+                          ],
+                          _DashboardSection.profit => [
+                            _buildProfitSection(data),
+                            const SizedBox(height: 16),
+                            _buildNetSalesSection(data),
+                            const SizedBox(height: 16),
+                            _buildVatSection(data),
+                          ],
+                          _DashboardSection.products => [
+                            _buildProductCards(data),
+                            const SizedBox(height: 16),
+                            _buildCategorySection(data),
+                          ],
+                        },
                       ],
-                      _buildPeriodSelector(),
-                      const SizedBox(height: 16),
-                      _buildHeroCard(data),
-                      const SizedBox(height: 18),
-                      _buildSectionTabs(),
-                      const SizedBox(height: 16),
-                      // One topic at a time instead of every report stacked in one long page.
-                      ...switch (_section) {
-                        _DashboardSection.sales => [
-                          _buildTrendChart(data),
-                          const SizedBox(height: 16),
-                          _buildSummaryCards(data),
-                          const SizedBox(height: 16),
-                          _buildPeakTimesSection(data),
-                          const SizedBox(height: 16),
-                          _buildPaymentMethodsSection(data),
-                        ],
-                        _DashboardSection.profit => [
-                          _buildProfitSection(data),
-                          const SizedBox(height: 16),
-                          _buildNetSalesSection(data),
-                          const SizedBox(height: 16),
-                          _buildVatSection(data),
-                        ],
-                        _DashboardSection.products => [
-                          _buildProductCards(data),
-                          const SizedBox(height: 16),
-                          _buildCategorySection(data),
-                        ],
-                      },
-                    ],
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }

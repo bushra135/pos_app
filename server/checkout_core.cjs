@@ -49,9 +49,11 @@ function createCheckoutCore(db,{Timestamp,FieldValue,hash,seals}){
    }
    const when=new Date(sale.createdAt),now=Date.now();
    if(when.getTime()>now+600000||when.getTime()<now-30*86400000)reject('The sale date needs review.');
-   // Match StoreVat.rate, including existing stores without the registration field.
-   const vat=!Object.hasOwn(store,'vatRegistered')||store.vatRegistered===true?10:0;
-   if(sale.vatRate!==vat)reject('VAT settings changed. Review this sale.');
+   // Match StoreVat.rate: 10% only with a registered store's 15-digit VAT number.
+   const vat=store.vatRegistered===true&&/^[0-9]{15}$/.test(String(store.vatNumber??''))?10:0;
+   // Transition: app versions before this rule sent 10% for stores without VAT details.
+   const legacy=!Object.hasOwn(store,'vatRegistered')&&sale.vatRate===10;
+   if(sale.vatRate!==vat&&!legacy)reject('VAT settings changed. Review this sale.');
    const unknown=sale.items.filter(line=>line.productId.startsWith('unknown_'));
    const remaining=new Map(),corrections=[],products=new Map(),quantities=new Map();
    let items=[],subtotal=0,expectedOffer=0;const offerNames=[];

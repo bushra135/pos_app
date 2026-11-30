@@ -14,12 +14,13 @@ class SaleConflictException implements Exception {
   String toString() => message;
 }
 
-/// Submission boundary shared by the Firestore implementation and test doubles.
+/// Submission boundary implemented by the trusted HTTP gateway, legacy adapter and test doubles.
 abstract class SaleGateway {
   Future<void> commit(SaleRecord sale);
 }
 
-/// Saves and synchronizes sales directly with Firebase in one transaction.
+/// Legacy direct-Firestore adapter retained for compatibility and isolated tests.
+/// Production main.dart injects TrustedSaleGateway; this is never its fallback.
 class FirestoreSaleGateway implements SaleGateway {
   FirestoreSaleGateway({
     FirebaseFirestore? firestore,

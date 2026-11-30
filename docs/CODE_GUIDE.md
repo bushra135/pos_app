@@ -10,7 +10,7 @@ Read these files in this order. Do not start by memorizing widget layouts.
 4. `lib/utils/cart_manager.dart`: holds the shared in-memory cart and calculates quantities/totals.
 5. `lib/screens/checkout/checkout_receipt_screen.dart`: takes a fixed cart snapshot and submits payment.
 6. `lib/services/sale_sync_service.dart`: saves accepted cash sales locally and coordinates synchronization.
-7. `lib/services/sale_gateway.dart`: validates and commits the sale and stock changes in one transaction.
+7. `lib/services/trusted_sale_gateway.dart`: sends the fixed receipt with a Firebase ID token; `server/checkout_core.cjs` validates it and commits the sale and stock changes atomically.
 8. `lib/widgets/sale_receipt_view.dart`: shows the saved receipt; `receipt_service.dart` builds its PDF.
 
 ## Folder map
@@ -25,6 +25,7 @@ Read these files in this order. Do not start by memorizing widget layouts.
 | `lib/utils` | Small reusable calculations and input helpers |
 | `lib/widgets` | Reusable visual components |
 | `web` | Browser startup, camera integration and local file download |
+| `server` | Shared checkout validation, the deployed Worker transport and the Node reference/test server |
 | `test` | Behavioral regression checks grouped by feature |
 | `docs` | Discussion guide, backup and security notes |
 
@@ -56,12 +57,12 @@ Read these files in this order. Do not start by memorizing widget layouts.
 
 ## Explain one sale
 
-Camera or manual barcode -> store product lookup -> CartManager -> SaleRecord -> local pending queue -> Firestore transaction -> saved receipt.
+Camera or manual barcode -> store product lookup -> CartManager -> SaleRecord -> local pending queue -> TrustedSaleGateway -> authenticated checkout service -> atomic Firestore commit -> completed receipt.
 
 - The camera can see the same barcode in many frames. The duplicate guard prevents repeated additions while the label stays visible.
 - The unpaid cart is saved locally per account/store; accepted pending cash receipts are stored separately.
 - The receipt ID stays the same on retries. A server acknowledgement lost in transit must not create a second sale.
-- The Firestore gateway reads authoritative product records before writing sale and stock changes atomically.
+- The deployed Worker (`server/worker/handler.mjs`) validates the Firebase token. The shared checkout core checks current membership and authoritative product records before committing the receipt and stock changes atomically.
 - If physical stock sold exceeds recorded stock, an opted-in sale records the shortage correction and ends stock at zero. Old pending receipts retain their original policy.
 - PDF sharing uses the saved receipt snapshot and never submits another payment.
 
@@ -83,7 +84,7 @@ Top cashiers opens from the cashier summary card on the owner home. It ranks com
 
 ## What to review before the discussion
 
-Run `flutter analyze --no-pub`, `flutter test --no-pub` and the Node test command in the root README. Test the camera on a real device separately. Automated tests do not establish camera quality or payment-provider integration.
+Run `flutter analyze --no-pub` and `flutter test --no-pub`. For Firebase/backend tests, use the isolated emulator commands in `server/README.md` and `verification/README.md`. Test the camera on a real device separately. Automated tests do not establish camera quality or payment-provider integration.
 
 Focus on why responsibilities are separated, how data flows, why transactions and stable IDs matter, and what happens offline. Generated platform registrations, `firebase_options.dart`, `.dart_tool` and `build` are integration/tool output rather than business logic.
 
@@ -104,17 +105,17 @@ Compact INV-/CS- references in Excel are display aliases derived deterministical
 `CartManager` owns the active cart and held-sale UI state. Every mutation queues a scoped local snapshot through `LocalPosStore.cartState/saveCartState`. `SaleSyncService.bind` restores the account/store draft, and clearing the session detaches the view without deleting drafts. `enqueueChecked` atomically saves the paid receipt and clears the active unpaid draft. `CartScreen` exposes Hold sale, Held sales, save progress and retry. Held carts do not change stock or reports. Tests in `test/checkout/cart_drafts_test.dart` cover disk reopen, account isolation, swaps, failure recovery and acceptance of payment.
 
 
-## Beginner study order
+## Discussion checkpoints
 
-Read one workflow at a time rather than memorizing all source files.
+Use the study order at the start of this guide. Be ready to explain these boundaries:
 
-1. `main.dart` and `auth_wrapper.dart`: startup, sign-in, verification and role selection.
-2. `models/cart_item.dart` and `utils/cart_manager.dart`: item data, quantities, totals and draft saves.
-3. `screens/scan/scan_screen.dart`: camera/manual input, duplicate guard and product lookup.
-4. `models/sale_record.dart` and `services/sale_sync_service.dart`: fixed receipts and retry coordination.
-5. `services/local_pos_store.dart` and `services/sale_gateway.dart`: local acceptance and atomic server writes.
-6. `widgets/sale_receipt_view.dart` and `services/receipt_service.dart`: displaying/exporting an accepted sale.
-7. Reports, products, profile and backup screens: supporting management workflows.
+- A barcode identifies a product; store inventory or an owner-approved policy supplies its selling price.
+- Owner/cashier mode changes the workspace; current store membership and server permissions authorize operations.
+- A locally saved receipt is pending until the checkout service confirms it; stable receipt IDs make retries safe.
+- `SaleGateway` is the interface. `TrustedSaleGateway` is selected in `main.dart`; the direct Firestore adapter remains for compatibility and tests, not as a production fallback.
+- `server/worker/checkout-core.mjs` is generated from `server/checkout_core.cjs`; maintain the canonical file and regenerate it rather than editing both.
+- `welcome_overlay.dart` is retained for existing motion regression tests; the active authentication flow does not show the old timed welcome overlay.
+- Android resource variants and conditional web/native Dart files are platform integration, not accidental duplication.
 
 For each part, identify its input, output, caller, data destination and error path.
 Explain why the rule exists, then follow one real example through its methods.

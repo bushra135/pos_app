@@ -11,6 +11,7 @@ import '../../widgets/product_image.dart';
 import '../checkout/checkout_receipt_screen.dart';
 import '../../app/app_language.dart';
 import '../../app/money.dart';
+import '../../widgets/adaptive_layout.dart';
 
 /// Shows the shared cart and returns to the home screen after a confirmed sale.
 class CartScreen extends StatefulWidget {
@@ -321,143 +322,152 @@ class _CartScreenState extends State<CartScreen> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.page, 16, AppSpacing.page, 8),
-                child: Row(
-                  children: [
-                    IconButton.outlined(
-                      tooltip: 'Back'.tr,
-                      onPressed: () {
-                        if (widget.onBackToHome != null) {
-                          widget.onBackToHome!();
-                        } else {
-                          Navigator.pop(context);
-                        }
-                      },
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.surface,
-                        side: const BorderSide(color: AppColors.border),
-                        fixedSize: const Size(44, 44),
-                      ),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 20, color: AppColors.text),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Cart'.tr,
-                        style: TextStyle(
-                          fontSize: AppTypography.metric,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    if (cartItems.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(AppSpacing.pillRadius),
-                        ),
-                        child: Text(
-                          (cartItems.length == 1 ? '1 item' : '{n} items').trArgs({
-                            'n': cartItems.length,
-                          }),
-                          style: const TextStyle(
-                            color: AppColors.onBrand,
-                            fontSize: AppTypography.caption,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              _draftControls(),
-              Expanded(
-                child: cartItems.isEmpty
-                    ? AppEmptyState(
-                        icon: Icons.shopping_bag_outlined,
-                        title: 'No items in cart'.tr,
-                        message:
-                            'Open Scan to add products using the camera or enter a barcode manually.'
-                                .tr,
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(AppSpacing.page, 8, AppSpacing.page, 16),
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Column(
-                              children: [
-                                for (var index = 0; index < cartItems.length; index++) ...[
-                                  if (index > 0) const Divider(height: 1, color: AppColors.soft),
-                                  _cartRow(cartItems[index], index),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-              if (cartItems.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.page, 14, AppSpacing.page, 16),
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(top: BorderSide(color: AppColors.border)),
-                  ),
-                  child: Column(
+          // Wide screens: the cart and its checkout button stay at a comfortable width.
+          child: ContentWidth(
+            maxWidth: 900,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.page, 16, AppSpacing.page, 8),
+                  child: Row(
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            'Total'.tr,
-                            style: TextStyle(
-                              fontSize: AppTypography.button,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              Money.format(CartManager.total),
-                              textAlign: TextAlign.end,
-                              style: const TextStyle(
-                                fontSize: AppTypography.display,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
+                      IconButton.outlined(
+                        tooltip: 'Back'.tr,
+                        onPressed: () {
+                          if (widget.onBackToHome != null) {
+                            widget.onBackToHome!();
+                          } else {
+                            Navigator.pop(context);
+                          }
+                        },
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.surface,
+                          side: const BorderSide(color: AppColors.border),
+                          fixedSize: const Size(44, 44),
+                        ),
+                        icon: const Icon(Icons.arrow_back_rounded, size: 20, color: AppColors.text),
                       ),
-                      const SizedBox(height: 12),
-                      ElevatedButton(
-                        onPressed: _checkout,
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(56),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-                          ),
-                          textStyle: const TextStyle(
-                            fontFamily: AppTypography.family,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Cart'.tr,
+                          style: TextStyle(
+                            fontSize: AppTypography.metric,
                             fontWeight: FontWeight.w800,
-                            fontSize: AppTypography.subtitle,
                           ),
                         ),
-                        child: Text('Complete sale'.tr),
                       ),
+                      if (cartItems.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(AppSpacing.pillRadius),
+                          ),
+                          child: Text(
+                            (cartItems.length == 1 ? '1 item' : '{n} items').trArgs({
+                              'n': cartItems.length,
+                            }),
+                            style: const TextStyle(
+                              color: AppColors.onBrand,
+                              fontSize: AppTypography.caption,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-            ],
+                _draftControls(),
+                Expanded(
+                  child: cartItems.isEmpty
+                      ? AppEmptyState(
+                          icon: Icons.shopping_bag_outlined,
+                          title: 'No items in cart'.tr,
+                          message:
+                              'Open Scan to add products using the camera or enter a barcode manually.'
+                                  .tr,
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.page,
+                            8,
+                            AppSpacing.page,
+                            16,
+                          ),
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Column(
+                                children: [
+                                  for (var index = 0; index < cartItems.length; index++) ...[
+                                    if (index > 0) const Divider(height: 1, color: AppColors.soft),
+                                    _cartRow(cartItems[index], index),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+                if (cartItems.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(AppSpacing.page, 14, AppSpacing.page, 16),
+                    decoration: const BoxDecoration(
+                      color: AppColors.surface,
+                      border: Border(top: BorderSide(color: AppColors.border)),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              'Total'.tr,
+                              style: TextStyle(
+                                fontSize: AppTypography.button,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                Money.format(CartManager.total),
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontSize: AppTypography.display,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: _checkout,
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(56),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
+                            ),
+                            textStyle: const TextStyle(
+                              fontFamily: AppTypography.family,
+                              fontWeight: FontWeight.w800,
+                              fontSize: AppTypography.subtitle,
+                            ),
+                          ),
+                          child: Text('Complete sale'.tr),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

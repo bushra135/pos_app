@@ -397,7 +397,8 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
         currentUserId: widget.currentUserId,
         active: _selectedIndex == 4,
       ),
-      _ => _buildHomeContent(),
+      // Wide screens: keep the home content at a readable width, centred.
+      _ => ContentWidth(maxWidth: 1100, child: _buildHomeContent()),
     };
 
     return AdaptiveNavScaffold(
