@@ -9,7 +9,10 @@ service cloud.firestore {
     function trustedCheckoutService() {
       return verified() && request.auth.token.get('checkoutService', false) == true
         && get(/databases/$(database)/documents/system/checkoutService).data.get('enabled', false) == true
-        && get(/databases/$(database)/documents/system/checkoutService).data.get('uid', '') == request.auth.uid;
+        // The primary service account, or one the owner listed in `uids` (lets a new host run
+        // beside the old one during a migration). Clients can never write system documents.
+        && (get(/databases/$(database)/documents/system/checkoutService).data.get('uid', '') == request.auth.uid
+          || request.auth.uid in get(/databases/$(database)/documents/system/checkoutService).data.get('uids', []));
     }
     function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function enabled() {

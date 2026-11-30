@@ -34,7 +34,7 @@ Future<void> main() async {
     gateway: TrustedSaleGateway(
       endpoint: const String.fromEnvironment(
         'SHOPPAD_CHECKOUT_URL',
-        defaultValue: 'https://shoppad-secure-checkout.genuinebread.chatgpt.site/checkout',
+        defaultValue: 'https://shoppad-checkout.shoppad-pos.workers.dev/checkout',
       ),
     ),
     currentUserId: () => FirebaseAuth.instance.currentUser?.uid,

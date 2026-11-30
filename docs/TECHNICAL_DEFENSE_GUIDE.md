@@ -70,7 +70,8 @@ lib/
     platform/               Small Android/web differences (camera, local DB, downloads, sound)
   utils/                    Pure calculations (VAT, offers, insights, receipts, import, cart)
   widgets/                  Reusable UI pieces (receipt card, motion, empty states…)
-server/                     Trusted checkout service (Node.js)
+server/                     Trusted checkout service, hosted on Cloudflare Workers
+                            (https://shoppad-checkout.shoppad-pos.workers.dev)
   checkout_core.cjs         The checkout rules: the most important server file
   worker/                   The deployed version (handler, Firebase token check, REST writes)
   test/                     Server tests

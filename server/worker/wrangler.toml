@@ -1,0 +1,16 @@
+# ShopPad trusted checkout service on Cloudflare Workers (free plan).
+# Deploy from this folder:  npx wrangler deploy
+# Secrets (never stored in Git), set once with:
+#   npx wrangler secret put CHECKOUT_SERVICE_EMAIL
+#   npx wrangler secret put CHECKOUT_SERVICE_PASSWORD
+name = "shoppad-checkout"
+main = "handler.mjs"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_ID = "shoppad-f3d43"
+# Public Firebase web key (also in lib/firebase_options.dart); not a secret.
+FIREBASE_WEB_API_KEY = "AIzaSyBTqpkef2GD3XVDza0visZfYpF1Sos-AS8"
+# Exact browser origins allowed to call checkout. The Android app sends no Origin header.
+SHOPPAD_ALLOWED_ORIGINS = "https://shoppad-f3d43.web.app,https://shoppad-f3d43.firebaseapp.com"

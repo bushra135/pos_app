@@ -13,7 +13,7 @@ async function checkoutHash(value) {return [...new Uint8Array(await crypto.subtl
 export function createCheckoutWorker({verify=verifyCustomerToken,dbFactory,fetcher=fetch}={}) {
   return {async fetch(request,env) {
     const url=new URL(request.url),origin=request.headers.get('Origin');
-    if(url.pathname==='/'&&request.method==='GET')return Response.json({service:'ShopPad secure checkout',version:'optimistic-final-20261129',authentication:'Firebase ID token required'},{headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+    if(url.pathname==='/'&&request.method==='GET')return Response.json({service:'ShopPad secure checkout',version:'cloudflare-vat-20261130',authentication:'Firebase ID token required'},{headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
     const allowed=(env.SHOPPAD_ALLOWED_ORIGINS??'').split(',').map(x=>x.trim()).filter(Boolean);
     const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
     const send=(status,body)=>new Response(JSON.stringify(body),{status,headers});

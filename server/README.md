@@ -1,6 +1,6 @@
 # Trusted checkout server
 
-Production Flutter uses `TrustedSaleGateway` to call the hosted Worker at `https://shoppad-secure-checkout.genuinebread.chatgpt.site/checkout`. The static app is published at `https://shoppad-f3d43.web.app`; Firebase Hosting does not execute server code. The corresponding restrictive Firestore rules are deployed.
+Production Flutter uses `TrustedSaleGateway` to call the Cloudflare Worker at `https://shoppad-checkout.shoppad-pos.workers.dev/checkout` (the owner's own Cloudflare account, free plan; deploy from `server/worker` with `npx wrangler deploy`, configuration in `server/worker/wrangler.toml`). The earlier host `https://shoppad-secure-checkout.genuinebread.chatgpt.site/checkout` is kept running as a rollback option. The static app is published at `https://shoppad-f3d43.web.app`; Firebase Hosting does not execute server code. The corresponding restrictive Firestore rules are deployed.
 
 ## Active implementation and retained reference server
 
