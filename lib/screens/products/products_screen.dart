@@ -2048,15 +2048,41 @@ class _ProductsScreenState extends State<ProductsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Compact card: photo with the restock button on its corner, then
+                  // name, price and stock in three short lines.
                   Expanded(
-                    child: ProductImage(
-                      source: (item['image'] ?? '').toString(),
-                      fit: BoxFit.cover,
-                      placeholder: _monogram(name, (item['category'] ?? '').toString()),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ProductImage(
+                          source: (item['image'] ?? '').toString(),
+                          fit: BoxFit.cover,
+                          placeholder: _monogram(name, (item['category'] ?? '').toString()),
+                        ),
+                        if (_mayAdjust)
+                          PositionedDirectional(
+                            end: 6,
+                            bottom: 6,
+                            child: SizedBox.square(
+                              dimension: 30,
+                              child: IconButton.filled(
+                                tooltip: 'Restock'.tr,
+                                padding: EdgeInsets.zero,
+                                onPressed: () => _showRestockDialog(doc),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: AppColors.accentSoft,
+                                  foregroundColor: AppColors.primaryDark,
+                                  elevation: 1,
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -2066,57 +2092,27 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
-                            fontSize: AppTypography.body,
+                            fontSize: AppTypography.caption,
                           ),
                         ),
                         Text(
                           _priceLabel(item),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
-                            fontSize: AppTypography.button,
+                            fontSize: AppTypography.body,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(horizontal: low ? 8 : 0),
-                                  decoration: BoxDecoration(
-                                    color: low ? stockColor.withValues(alpha: 0.12) : null,
-                                    borderRadius: BorderRadius.circular(AppSpacing.smallRadius),
-                                  ),
-                                  child: Text(
-                                    _stockText(item),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: AppTypography.caption,
-                                      fontWeight: FontWeight.w700,
-                                      color: stockColor,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (_mayAdjust)
-                              SizedBox(
-                                width: 34,
-                                height: 34,
-                                child: IconButton.filledTonal(
-                                  tooltip: 'Restock'.tr,
-                                  padding: EdgeInsets.zero,
-                                  onPressed: () => _showRestockDialog(doc),
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: AppColors.accentSoft,
-                                    foregroundColor: AppColors.primaryDark,
-                                  ),
-                                  icon: const Icon(Icons.add_rounded, size: 20),
-                                ),
-                              ),
-                          ],
+                        Text(
+                          _stockText(item),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppTypography.caption,
+                            fontWeight: low ? FontWeight.w700 : FontWeight.w500,
+                            color: stockColor,
+                          ),
                         ),
                       ],
                     ),
@@ -2472,13 +2468,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                     AppSpacing.page,
                                     96,
                                   ),
+                                  // Three compact cards per row on phones, more on wider screens.
                                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                                    maxCrossAxisExtent: 220,
-                                    crossAxisSpacing: 12,
-                                    mainAxisSpacing: 12,
-                                    // Taller tiles when the system text size is larger.
+                                    maxCrossAxisExtent: 140,
+                                    crossAxisSpacing: 8,
+                                    mainAxisSpacing: 8,
                                     mainAxisExtent:
-                                        232 * MediaQuery.textScalerOf(context).scale(14) / 14,
+                                        168 * MediaQuery.textScalerOf(context).scale(14) / 14,
                                   ),
                                   itemCount: filteredDocs.length,
                                   itemBuilder: (context, i) => FadeSlideIn(
@@ -2486,35 +2482,28 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                     child: PressableScale(child: _productTile(filteredDocs[i])),
                                   ),
                                 )
-                              : ListView(
+                              : ListView.separated(
                                   padding: const EdgeInsets.fromLTRB(
                                     AppSpacing.page,
                                     0,
                                     AppSpacing.page,
                                     96,
                                   ),
-                                  children: [
-                                    Material(
+                                  itemCount: filteredDocs.length,
+                                  // Each product is its own card, with space between them.
+                                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                                  itemBuilder: (context, i) => FadeSlideIn(
+                                    index: i,
+                                    child: Material(
                                       color: AppColors.surface,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
                                         side: const BorderSide(color: AppColors.border),
                                       ),
                                       clipBehavior: Clip.antiAlias,
-                                      child: Column(
-                                        children: [
-                                          for (var i = 0; i < filteredDocs.length; i++) ...[
-                                            if (i > 0)
-                                              const Divider(height: 1, color: AppColors.soft),
-                                            FadeSlideIn(
-                                              index: i,
-                                              child: _productRow(filteredDocs[i]),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
+                                      child: _productRow(filteredDocs[i]),
                                     ),
-                                  ],
+                                  ),
                                 ),
                         ),
                       ],
