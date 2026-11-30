@@ -15,7 +15,8 @@ import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
 import '../../models/report_sale.dart';
 import '../../models/sale_record.dart';
-import '../closing/end_of_day_screen.dart';
+// Loaded when opened: keeps the PDF packages out of the app's first download.
+import '../closing/end_of_day_screen.dart' deferred as end_of_day;
 import 'sales_history_screen.dart';
 import '../../app/app_language.dart';
 import '../../app/money.dart';
@@ -678,12 +679,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ],
         IconButton.outlined(
           tooltip: 'End of day (Z-report)'.tr,
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) =>
-                  EndOfDayScreen(firestore: _firestore, currentUserId: widget.currentUserId),
-            ),
-          ),
+          onPressed: () async {
+            await end_of_day.loadLibrary();
+            if (!mounted) return;
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => end_of_day.EndOfDayScreen(
+                  firestore: _firestore,
+                  currentUserId: widget.currentUserId,
+                ),
+              ),
+            );
+          },
           style: _headerAction,
           icon: const Icon(Icons.point_of_sale_outlined, color: AppColors.text),
         ),

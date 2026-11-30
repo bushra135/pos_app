@@ -1,4 +1,4 @@
-/// Shared type scale. Cairo is bundled so rendering does not depend on the device.
+/// Shared type scale. IBM Plex Sans Arabic is bundled so rendering does not depend on the device.
 ///
 /// Screens use only these sizes; a size that is not here is a design bug.
 abstract final class AppTypography {

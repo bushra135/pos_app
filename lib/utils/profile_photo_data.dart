@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:image/image.dart' as img;
+import 'profile_photo_jpeg.dart' deferred as jpeg;
 
 /// Turns a picked image into a small square JPEG kept on the user's own profile
 /// document (`users/{uid}.photo`), so no file storage is needed.
@@ -22,6 +22,9 @@ abstract final class ProfilePhotoData {
     if (source.isEmpty || source.length > maxSourceBytes) {
       throw const FormatException('Choose an image smaller than 20 MB.');
     }
+
+    // The JPEG encoder loads on first use, keeping it out of the app's first download.
+    await jpeg.loadLibrary();
 
     // The platform decoder shrinks the image first (fast on web and phones), so the
     // pure-Dart JPEG encoder only handles a small square.
@@ -60,18 +63,8 @@ abstract final class ProfilePhotoData {
       final rgba = await square.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (rgba == null) throw const FormatException('Could not read this image.');
 
-      final pixels = img.Image.fromBytes(
-        width: out,
-        height: out,
-        bytes: rgba.buffer,
-        bytesOffset: rgba.offsetInBytes,
-        numChannels: 4,
-        order: img.ChannelOrder.rgba,
-      );
-      for (final quality in [85, 70, 55]) {
-        final encoded = '$prefix${base64Encode(img.encodeJpg(pixels, quality: quality))}';
-        if (encoded.length <= maxStoredChars) return encoded;
-      }
+      final encoded = jpeg.encodeSquareJpeg(rgba, out, prefix: prefix, maxChars: maxStoredChars);
+      if (encoded != null) return encoded;
       throw const FormatException('Could not resize this image. Choose another image.');
     } finally {
       decoded?.dispose();

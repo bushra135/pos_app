@@ -31,6 +31,17 @@
 
   <title>ShopPad</title>
   <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#155DFC">
+  <!-- Start Firebase downloads and connections at once, alongside the app, not after it. -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://www.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://apis.google.com" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.11.1/firebase-app.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.11.1/firebase-auth.js">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.11.1/firebase-firestore.js">
+  <style>html, body { margin: 0; background: #F2F7FC; }</style>
 </head>
 <body>
   <!--

@@ -15,7 +15,8 @@ import '../../widgets/motion.dart';
 import '../../widgets/receipt_card.dart';
 import '../../widgets/sale_sync_panel.dart';
 import '../cart/cart_screen.dart';
-import '../closing/end_of_day_screen.dart';
+// Loaded when opened: keeps the PDF packages out of the app's first download.
+import '../closing/end_of_day_screen.dart' deferred as end_of_day;
 import '../products/products_screen.dart';
 import '../profile/profile_screen.dart';
 import '../scan/scan_screen.dart';
@@ -356,8 +357,11 @@ class _CashierHomeScreenState extends State<CashierHomeScreen> {
       ),
       const SizedBox(height: 12),
       OutlinedButton.icon(
-        onPressed: () =>
-            Navigator.push(context, MaterialPageRoute(builder: (_) => const EndOfDayScreen())),
+        onPressed: () async {
+          await end_of_day.loadLibrary();
+          if (!mounted) return;
+          Navigator.push(context, MaterialPageRoute(builder: (_) => end_of_day.EndOfDayScreen()));
+        },
         style: OutlinedButton.styleFrom(
           backgroundColor: AppColors.surface,
           foregroundColor: AppColors.text,

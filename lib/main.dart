@@ -17,6 +17,9 @@ import 'services/sale_sync_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Independent startup work runs together so the first screen appears sooner.
+  final localStore = LocalPosStore.open();
+  final language = AppLanguage.load();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
@@ -27,7 +30,7 @@ Future<void> main() async {
   }
 
   final sync = SaleSyncService(
-    store: await LocalPosStore.open(),
+    store: await localStore,
     gateway: TrustedSaleGateway(
       endpoint: const String.fromEnvironment(
         'SHOPPAD_CHECKOUT_URL',
@@ -42,7 +45,7 @@ Future<void> main() async {
     if (user == null) sync.clearSession();
   });
 
-  await AppLanguage.load();
+  await language;
   runApp(const ShopPadApp());
 }
 

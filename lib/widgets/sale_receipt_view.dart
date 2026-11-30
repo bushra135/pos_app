@@ -1,11 +1,10 @@
 import 'package:pos_app/widgets/app_snack_bar.dart';
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/sale_record.dart';
 import '../app/app_colors.dart';
-import '../services/receipt_service.dart';
+import 'receipt_pdf_export.dart' deferred as receipt_pdf;
 import '../app/app_language.dart';
 import '../app/money.dart';
 import '../app/app_typography.dart';
@@ -69,17 +68,16 @@ class _SaleReceiptViewState extends State<SaleReceiptView> {
     if (exporting) return;
     setState(() => exporting = true);
     try {
-      final bytes = await ReceiptService.generatePdf(widget.sale, status: widget.status);
+      final bounds = Rect.fromLTWH(0, 0, MediaQuery.sizeOf(context).width, 100);
+      // The PDF packages load on first use, keeping them out of the app's first download.
+      await receipt_pdf.loadLibrary();
       if (!mounted) return;
-      if (print) {
-        await Printing.layoutPdf(name: widget.sale.receiptNumber, onLayout: (_) async => bytes);
-      } else {
-        await Printing.sharePdf(
-          bytes: bytes,
-          filename: '${widget.sale.receiptNumber}.pdf',
-          bounds: Rect.fromLTWH(0, 0, MediaQuery.sizeOf(context).width, 100),
-        );
-      }
+      await receipt_pdf.exportReceiptPdf(
+        widget.sale,
+        status: widget.status,
+        print: print,
+        shareBounds: bounds,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
