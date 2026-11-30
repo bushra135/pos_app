@@ -54,6 +54,8 @@ function createCheckoutCore(db,{Timestamp,FieldValue,hash,seals}){
    // Transition: app versions before this rule sent 10% for stores without VAT details.
    const legacy=!Object.hasOwn(store,'vatRegistered')&&sale.vatRate===10;
    if(sale.vatRate!==vat&&!legacy)reject('VAT settings changed. Review this sale.');
+   // The receipt keeps the rate the customer was shown, so its tax line matches it.
+   const rate=legacy?10:vat;
    const unknown=sale.items.filter(line=>line.productId.startsWith('unknown_'));
    const remaining=new Map(),corrections=[],products=new Map(),quantities=new Map();
    let items=[],subtotal=0,expectedOffer=0;const offerNames=[];
@@ -95,7 +97,7 @@ function createCheckoutCore(db,{Timestamp,FieldValue,hash,seals}){
    const discount=fils(sale.discountAmount),offer=fils(sale.offerDiscount);
    // Existing manual discounts remain supported; unit prices are authoritative.
    if(!Number.isSafeInteger(subtotal)||discount>subtotal||offer>discount||offer>expectedOffer)reject('The discount or offer changed. Review this sale.');
-   const total=subtotal-discount,tax=vat?Math.round(total*vat/(100+vat)):0;
+   const total=subtotal-discount,tax=rate?Math.round(total*rate/(100+rate)):0;
    if(raw.total!==undefined&&fils(raw.total)!==total)reject('The sale total does not match its items.');
    const saved={...sale,items,createdAt:Timestamp.fromDate(when),syncedAt:FieldValue.serverTimestamp(),storeName:String(store.storeName??''),cashierName:String(profile.fullName??''),
     receiptNumber:`RCPT-${sale.id}`,productIds:[...new Set(items.map(line=>line.productId))],subtotal:money(subtotal),discount:money(discount),total:money(total),tax:money(tax),refund:0,status:'completed',type:'sale',requestDigest:digest};

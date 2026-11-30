@@ -28,8 +28,13 @@ SaleRecord _sale({double vatRate = 10, String kind = InvoiceKind.simplified, Str
     );
 
 void main() {
-  test('VAT applies only once a registered store has entered its VAT number', () {
-    expect(StoreVat.fromStore(null).rate, 0, reason: 'not set yet');
+  test('VAT needs a VAT number once saved; never-saved legacy stores keep 10%', () {
+    expect(StoreVat.fromStore(null).rate, 10, reason: 'legacy store, details never saved');
+    expect(
+      StoreVat.fromStore({'vatRegistered': false, 'vatNumber': ''}).rate,
+      0,
+      reason: 'new stores start as not registered',
+    );
     expect(
       StoreVat.fromStore({'vatRegistered': true, 'vatNumber': ''}).rate,
       0,

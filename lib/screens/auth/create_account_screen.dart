@@ -200,6 +200,11 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           'storeName': storeName,
           'ownerUid': uid,
           'ownerEmail': email,
+          // New stores start as not VAT-registered (no VAT charged) until the owner
+          // enters a 15-digit VAT number in Settings. Saving it explicitly keeps the app
+          // and the checkout service on the same rate.
+          'vatRegistered': false,
+          'vatNumber': '',
           'createdAt': FieldValue.serverTimestamp(),
         });
         await batch.commit();

@@ -32,10 +32,11 @@ class StoreVat {
     );
   }
 
-  /// VAT included in prices, charged only once the owner has entered the store's
-  /// 15-digit VAT number. Without it (not registered, or details not set yet) no VAT
-  /// is shown or recorded.
-  double get rate => issuesTaxInvoices ? bahrainRate : 0;
+  /// VAT included in prices. A store whose owner has saved VAT details charges it only
+  /// with a 15-digit VAT number; new stores start as not registered. Older stores that
+  /// never saved VAT details keep the earlier 10% until the owner saves them, matching
+  /// the live checkout service, which would otherwise reject their sales.
+  double get rate => !configured || issuesTaxInvoices ? bahrainRate : 0;
 
   /// What the receipt is: a VAT invoice needs the store's VAT number.
   bool get issuesTaxInvoices => configured && registered && number.length == 15;
