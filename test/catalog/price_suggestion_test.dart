@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -50,7 +49,6 @@ void main() {
 
   testWidgets('owner enters the invoice cost and the price follows the markup', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(430, 1600);
     addTearDown(tester.view.resetPhysicalSize);

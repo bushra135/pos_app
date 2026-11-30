@@ -59,7 +59,6 @@ void main() {
     tester.view.physicalSize = const Size(800, 1400);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
     final db = FakeFirebaseFirestore();
     await db.collection('users').doc('cashier').set({
       'storeCode': 'A',
@@ -172,8 +171,6 @@ void main() {
   for (final outcome in ['missing', 'timeout', 'cancel', 'found']) {
     for (final replaceParent in [false, true]) {
       testWidgets('Lookup $outcome with parent replaced: $replaceParent', (tester) async {
-        final font = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'));
-        await font.load();
         final showProducts = ValueNotifier(true);
         addTearDown(showProducts.dispose);
         final db = FakeFirebaseFirestore();

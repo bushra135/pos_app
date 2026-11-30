@@ -45,7 +45,6 @@ class _UnusedGateway implements SaleGateway {
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
     for (final name in [
       'dev.steenbakker.mobile_scanner/scanner/event',
       'xyz.luan/audioplayers.global/events',

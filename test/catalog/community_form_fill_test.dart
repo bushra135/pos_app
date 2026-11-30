@@ -1,7 +1,6 @@
 import '../support/product_form.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:pos_app/app/theme.dart';
@@ -13,7 +12,6 @@ void main() {
   testWidgets('a product shared by another store fills name, category and price, not stock', (
     tester,
   ) async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
     final db = FakeFirebaseFirestore();
     await db.collection('users').doc('owner').set({'storeCode': 'A', 'role': 'owner'});
     await db.collection('catalog').doc('6287017260083').set({

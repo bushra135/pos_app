@@ -1,16 +1,11 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/app/theme.dart';
 import 'package:pos_app/screens/ai/ai_assistant_screen.dart';
 import 'package:pos_app/screens/reports/reports_screen.dart';
 
 void main() {
-  setUpAll(() async {
-    final font = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'));
-    await font.load();
-  });
   for (final width in [320.0, 800.0]) {
     testWidgets('Assistant opens reports and returns to the same conversation at $width', (
       tester,

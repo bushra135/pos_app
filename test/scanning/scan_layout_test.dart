@@ -18,8 +18,6 @@ import 'package:pos_app/utils/cart_manager.dart';
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    final font = FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'));
-    await font.load();
     for (final name in [
       'dev.steenbakker.mobile_scanner/scanner/event',
       'xyz.luan/audioplayers.global/events',

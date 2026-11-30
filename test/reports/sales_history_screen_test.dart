@@ -3,7 +3,6 @@ import 'package:archive/archive.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/app/theme.dart';
 import 'package:pos_app/models/sale_record.dart';
@@ -85,9 +84,6 @@ Widget view(FakeFirebaseFirestore db, {String uid = 'owner', bool top = false}) 
   ),
 );
 void main() {
-  setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
-  });
   testWidgets('combined filters export only matching store receipts and clear resets', (
     tester,
   ) async {

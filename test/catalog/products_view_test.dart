@@ -1,7 +1,6 @@
 import '../support/product_form.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/app/theme.dart';
 import 'package:http/testing.dart';
@@ -11,10 +10,6 @@ import 'package:pos_app/services/community_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
-  });
-
   testWidgets('owner switches products between list and grid, and the choice is kept', (
     tester,
   ) async {

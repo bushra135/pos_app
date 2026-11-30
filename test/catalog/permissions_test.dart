@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mock_exceptions/mock_exceptions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/app/theme.dart';
 import 'package:pos_app/screens/products/products_screen.dart';
@@ -11,10 +10,6 @@ import 'package:pos_app/services/product_costs.dart';
 import 'package:pos_app/services/stock_moves.dart';
 
 void main() {
-  setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
-  });
-
   Future<FakeFirebaseFirestore> seed(Map<String, dynamic> user, {bool denyUpdates = false}) async {
     final db = FakeFirebaseFirestore();
     await db.collection('users').doc('me').set({'storeCode': 'A', 'isActive': true, ...user});

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_io.dart';
 import 'package:sembast/sembast_memory.dart';
@@ -45,9 +44,6 @@ void add(String name, {String store = 'A'}) => CartManager.addItem(
 void main() {
   late Database db;
   late FaultyStore store;
-  setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
-  });
   setUp(() async {
     CartManager.detach();
     db = await databaseFactoryMemory.openDatabase('draft-${DateTime.now().microsecondsSinceEpoch}');

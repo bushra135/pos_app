@@ -1,15 +1,10 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/app/theme.dart';
 import 'package:pos_app/screens/owner/owner_home_screen.dart';
 
 void main() {
-  setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
-  });
-
   testWidgets('owner sees miscounted sales and can mark them reviewed', (tester) async {
     final db = FakeFirebaseFirestore();
     await db.collection('users').doc('owner').set({

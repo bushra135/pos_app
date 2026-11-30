@@ -1,6 +1,5 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/app/theme.dart';
 import 'package:pos_app/screens/cashier/cashier_home_screen.dart';
@@ -8,9 +7,6 @@ import 'package:pos_app/screens/owner/owner_home_screen.dart';
 import 'package:pos_app/utils/cart_manager.dart';
 
 void main() {
-  setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
-  });
   tearDown(CartManager.clearCart);
 
   for (final width in [320.0, 430.0, 800.0]) {

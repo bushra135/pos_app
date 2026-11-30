@@ -61,7 +61,6 @@ SaleRecord sample() => SaleRecord(
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    await (FontLoader('Cairo')..addFont(rootBundle.load('assets/fonts/Cairo.ttf'))).load();
     for (final name in ['xyz.luan/audioplayers.global/events', 'xyz.luan/audioplayers.global']) {
       binding.defaultBinaryMessenger.setMockMethodCallHandler(
         MethodChannel(name),
