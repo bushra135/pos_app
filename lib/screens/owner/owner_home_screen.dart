@@ -473,12 +473,14 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
           ),
           const SizedBox(height: 12),
           // Four separate cards with space between them.
-          GridView.count(
-            crossAxisCount: wide ? 4 : 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            // Taller tiles when the system text size is increased.
-            childAspectRatio: 1.35 / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
+          GridView(
+            // Roomy tiles of one fixed height on every phone, set close together.
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: wide ? 4 : 2,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              mainAxisExtent: 140 * MediaQuery.textScalerOf(context).scale(1),
+            ),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [
@@ -995,21 +997,21 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
           const SizedBox(height: 14),
           const ReceiptRule(),
           const SizedBox(height: 10),
-          Row(
+          // Summary and store code share a line when they fit; otherwise the code
+          // button moves below, so the summary never squeezes into a narrow column.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Text(
-                  todayOrders == 0
-                      ? 'No orders yet today'.tr
-                      : (todayOrders == 1 ? '1 order · avg BD {avg}' : '{n} orders · avg BD {avg}')
-                            .trArgs({'n': todayOrders, 'avg': average.toStringAsFixed(3)}),
-                  style: const TextStyle(
-                    color: AppColors.onHeroMuted,
-                    fontSize: AppTypography.body,
-                  ),
-                ),
+              Text(
+                todayOrders == 0
+                    ? 'No orders yet today'.tr
+                    : (todayOrders == 1 ? '1 order · avg BD {avg}' : '{n} orders · avg BD {avg}')
+                          .trArgs({'n': todayOrders, 'avg': average.toStringAsFixed(3)}),
+                style: const TextStyle(color: AppColors.onHeroMuted, fontSize: AppTypography.body),
               ),
-              const SizedBox(width: 8),
               Tooltip(
                 message: 'Copy store code for new cashiers'.tr,
                 child: OutlinedButton.icon(

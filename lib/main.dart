@@ -69,6 +69,15 @@ class ShopPadApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
+        // The owner asked for identical layouts on Android and iPhone: text keeps its
+        // designed size whatever the phone's font-size setting.
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(textScaler: TextScaler.noScaling),
+            child: child!,
+          );
+        },
         home: const AuthWrapper(),
       ),
     );
