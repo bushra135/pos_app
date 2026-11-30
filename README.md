@@ -2,7 +2,7 @@
 
 ShopPad is a Flutter point-of-sale app. A cashier scans a product barcode with the phone camera, reviews the cart, confirms payment, and shares a receipt. Owners manage products, cashiers, reports, payment settings and recovery copies.
 
-For a guided code walkthrough and discussion preparation, read [Code discussion guide](docs/CODE_GUIDE.md). Security controls and remaining limitations are documented in [Security status](docs/security/SECURITY.md).
+For the technical defense, start with the [Technical defense guide](docs/TECHNICAL_DEFENSE_GUIDE.md) (architecture, where each feature lives, likely questions). A shorter walkthrough is in the [Code discussion guide](docs/CODE_GUIDE.md); dated reports are in `docs/history/`. Security controls and remaining limitations are documented in [Security status](docs/security/SECURITY.md).
 
 ## Run and verify
 
@@ -74,7 +74,7 @@ The native and web database files are intentionally separate. Conditional import
 - The active unpaid cart and held sales are saved automatically on this device, scoped to the authenticated user/store. Saved receipts remain separate. Wait for the cart-saved indicator before closing; a storage error offers retry. Sign-out preserves drafts for the same account. Clearing browser data removes device-only drafts.
 - Cash is supported. BenefitPay uses store-provided payment details and manual receipt confirmation; there is no bank payment-verification integration.
 - The assistant calculates insights locally using English keyword rules and store records. No AI API key or paid model is required. It still loads records from the existing Firebase store.
-- Reports read saved store data. Checkout supports discounts and owner-configured VAT; the server recalculates the authoritative amounts. Product management supports pasted spreadsheet rows. Receipt-history refunds are separate from the normal checkout flow.
+- Reports read saved store data. Checkout supports owner bundle offers and owner-configured VAT (charged only with a 15-digit VAT number); the server recalculates the authoritative amounts. Product management supports pasted spreadsheet rows. Receipt-history refunds are separate from the normal checkout flow.
 - Barcode input first checks store inventory. Unknown barcodes can retrieve editable product information from the shared catalogue, the Open Facts catalogue family or UPCitemdb. Public product information does not establish a store selling price; owner approval and pricing policies still apply.
 - Low-stock information is displayed in product management. Validate real-device scanning performance before claiming equivalence to a dedicated scanner.
 - Backup is manual cloud recovery, not iCloud or a full database rollback. Read [Backup & recovery](docs/BACKUP.md) before use; owner-only server rules are deployed; recovery should still be rehearsed with test data before relying on it.
@@ -89,7 +89,7 @@ Image preparation, barcode checks and product writes use 20-second timeouts. A d
 
 Legacy `stock`/`quantity` and `minStock`/`minQuantity` fields remain supported. Do not rename persisted fields, local database names or sale identifiers as part of cosmetic cleanup.
 
-The bundled Cairo font and license are in `assets/fonts`. The `image` package is pinned in `pubspec.yaml` to avoid the archive API incompatibility encountered in PDF dependency resolution. Keep `pubspec.lock` when changing dependencies.
+The interface font (IBM Plex Sans Arabic) and the Cairo font used inside PDF reports are bundled in `assets/fonts` with their licenses. The `image` package is pinned in `pubspec.yaml` to avoid the archive API incompatibility encountered in PDF dependency resolution. Keep `pubspec.lock` when changing dependencies.
 
 ## Code conventions
 
@@ -219,5 +219,5 @@ reference-price sales with a ceiling in Profile; these use a separate one-item r
 and never create permanent inventory. Barcode changes/new writes use atomic
 `productBarcodes` claims. The matching rules remain local and were not deployed.
 
-See [verification, security and limitations](docs/security/BARCODE_VERIFICATION_2026-11-26.md)
+See [verification, security and limitations](docs/history/BARCODE_VERIFICATION_2026-11-26.md)
 for emulator commands, results, legacy migration boundaries and the browser UPC CORS limit.
