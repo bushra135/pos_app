@@ -2,6 +2,7 @@
   // Hide files that Flutter, Gradle, Dart and the IDEs create and manage on their own.
   // They stay on disk where the tools expect them; they are only hidden in the Explorer.
   "files.exclude": {
+    "docs": true,
     "**/.dart_tool": true,
     "**/build": true,
     "**/.idea": true,
