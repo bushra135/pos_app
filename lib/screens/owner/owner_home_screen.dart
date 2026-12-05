@@ -494,7 +494,15 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> with WidgetsBindingOb
                   caption: lowStockCount == 1
                       ? 'item needs restocking'.tr
                       : 'items need restocking'.tr,
-                  onTap: () => setState(() => _selectedIndex = 1),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ProductsScreen(
+                        firestore: widget.firestore,
+                        currentUserId: widget.currentUserId,
+                        lowStockOnly: true,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               FadeSlideIn(

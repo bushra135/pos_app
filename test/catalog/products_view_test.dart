@@ -10,6 +10,42 @@ import 'package:pos_app/services/community_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('low stock view excludes healthy stock and other stores', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final db = FakeFirebaseFirestore();
+    await db.collection('users').doc('owner').set({'storeCode': 'A', 'role': 'owner'});
+    for (final row in [
+      ('Low item', 'A', 1),
+      ('At minimum', 'A', 2),
+      ('Sold out', 'A', 0),
+      ('Healthy item', 'A', 10),
+      ('Other store', 'B', 0),
+    ]) {
+      await db.collection('products').add({
+        'name': row.$1,
+        'storeCode': row.$2,
+        'stock': row.$3,
+        'minStock': 2,
+        'price': 1.0,
+        'barcode': '12345678',
+        'image': '',
+      });
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ProductsScreen(firestore: db, currentUserId: () => 'owner', lowStockOnly: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Low item'), findsOneWidget);
+    expect(find.text('At minimum'), findsOneWidget);
+    expect(find.text('Sold out'), findsOneWidget);
+    expect(find.text('Healthy item'), findsNothing);
+    expect(find.text('Other store'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('owner switches products between list and grid, and the choice is kept', (
     tester,
   ) async {

@@ -35,10 +35,17 @@ import '../../widgets/adaptive_layout.dart';
 /// Manages store products, images, and low stock alert thresholds.
 /// Manages store-scoped products, barcode suggestions, images and low-stock alerts.
 class ProductsScreen extends StatefulWidget {
-  const ProductsScreen({super.key, this.firestore, this.currentUserId, this.catalog});
+  const ProductsScreen({
+    super.key,
+    this.firestore,
+    this.currentUserId,
+    this.catalog,
+    this.lowStockOnly = false,
+  });
   final FirebaseFirestore? firestore;
   final String? Function()? currentUserId;
   final BarcodeCatalogService? catalog;
+  final bool lowStockOnly;
 
   @override
   State<ProductsScreen> createState() => _ProductsScreenState();
@@ -2322,7 +2329,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
             : null,
         titleSpacing: canPop ? 0 : AppSpacing.page,
         title: Text(
-          'Products'.tr,
+          (widget.lowStockOnly ? 'Low stock' : 'Products').tr,
           style: TextStyle(
             color: AppColors.text,
             fontSize: AppTypography.display,
@@ -2380,6 +2387,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     if (!waiting && !snapshot.hasError && snapshot.hasData) _loadedProducts = docs;
                     final filteredDocs = docs.where((doc) {
                       final item = doc.data();
+                      if (widget.lowStockOnly && _stockFrom(item) > _minStockFrom(item)) {
+                        return false;
+                      }
                       final name = (item['name'] ?? '').toString().toLowerCase();
                       final category = (item['category'] ?? '').toString().toLowerCase();
                       final barcode = (item['barcode'] ?? '').toString().toLowerCase();

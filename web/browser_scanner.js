@@ -5,15 +5,28 @@ window.ShopPadBrowserScanner = {
   _nextTone: 0,
   prepareScanSound() {
     try {
+      if (typeof navigator !== 'undefined' && navigator.audioSession) {
+        navigator.audioSession.type = 'playback';
+      }
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) return;
       if (!this._scanAudio || this._scanAudio.state === 'closed') this._scanAudio = new Audio();
-      if (this._scanAudio.state === 'suspended') this._scanAudio.resume()?.catch?.(() => {});
+      if (this._scanAudio.state !== 'running') {
+        return this._scanAudio.resume()?.catch?.(() => {});
+      }
     } catch (_) { /* Audio must never block the scanner. */ }
   },
   playScanSound() {
     try {
-      this.prepareScanSound();
+      const ready = this.prepareScanSound();
+      if (this._scanAudio && this._scanAudio.state !== 'running') {
+        return Promise.resolve(ready).then(() => this._playScanTone());
+      }
+      this._playScanTone();
+    } catch (_) { /* Audio must never block a scan. */ }
+  },
+  _playScanTone() {
+    try {
       const audio = this._scanAudio;
       if (!audio || audio.state !== 'running') return;
       const start = Math.max(audio.currentTime, this._nextTone);

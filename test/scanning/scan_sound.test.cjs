@@ -21,3 +21,18 @@ test('missing or blocked audio does not stop barcode handling',()=>{
   const window={AudioContext},document={};vm.runInNewContext(source,{window,document});assert.doesNotThrow(()=>window.ShopPadBrowserScanner.playScanSound());
  }
 });
+
+test('interrupted audio resumes asynchronously before the scan pulse', async () => {
+ let played = 0, resumed = 0;
+ class AudioContext {
+  constructor(){this.state='interrupted';this.currentTime=1;this.destination={};}
+  async resume(){resumed++; await Promise.resolve();this.state='running';}
+  createOscillator(){return {frequency:{},connect(){},disconnect(){},start(){played++;},stop(){}};}
+  createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){}};}
+ }
+ const window={AudioContext}, navigator={audioSession:{type:'auto'}};
+ vm.runInNewContext(source,{window,document:{},navigator});
+ await window.ShopPadBrowserScanner.playScanSound();
+ assert.equal(navigator.audioSession.type,'playback');
+ assert.equal(resumed,1);assert.equal(played,1);
+});
